@@ -4,7 +4,6 @@ from typing import Callable, Iterable
 from .item import Item
 from .section import SectionElement
 
-from ..types import Key, ActionKey, ActionMenuDirection
 from .basic import component_element
 from ..elements import Element
 
