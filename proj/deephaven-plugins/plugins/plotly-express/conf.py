@@ -13,7 +13,8 @@ sys.path.append(os.path.abspath("../../sphinx_ext"))
 project = "deephaven"
 copyright = "2024, Deephaven Data Labs"
 author = "Deephaven Data Labs"
-release = "0.7.0"
+# we don't use release but sphinx requires it
+release = "0.1.0"
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
