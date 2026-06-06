@@ -1,0 +1,9 @@
+.states
+*.py[cod]
+__pycache__/
+assets/external/
+*.db
+.web
+.msal_token_cache.bin
+.venv/
+credentials.txt
