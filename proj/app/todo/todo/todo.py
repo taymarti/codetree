@@ -319,6 +319,16 @@ def index() -> rx.Component:
                                 letter_spacing="0.05em",
                                 padding_bottom="3",
                             ),
+                            rx.checkbox(
+                                "Hide empty lists",
+                                checked=TodoState.hide_empty,
+                                on_change=TodoState.set_hide_empty,
+                                color_scheme="blue",
+                                size="1",
+                                color=TEXT_DIM,
+                                padding_left="9px",
+                                padding_bottom="6px",
+                            ),
                             rx.cond(
                                 TodoState.all_groups != [],
                                 rx.vstack(

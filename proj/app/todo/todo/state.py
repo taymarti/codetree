@@ -38,6 +38,7 @@ class TodoState(rx.State):
     error: str = ""
     is_syncing: bool = False
     sync_status: str = ""
+    hide_empty: bool = False
     auth_status: str = ""
     user_id: str = ""
     auth_url: str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?client_id=588272a0-a5a2-409a-b938-3e8f94d13a36&redirect_uri=http%3A%2F%2Flocalhost%3A3001%2Fcallback&response_type=code&scope=Tasks.Read%20Calendars.ReadWrite%20User.Read"
@@ -74,6 +75,9 @@ class TodoState(rx.State):
             self.selected_groups.remove(name)
         else:
             self.selected_groups.append(name)
+
+    def set_hide_empty(self, value: bool):
+        self.hide_empty = value
 
     @rx.event(background=True)
     async def sync_calendar(self):
@@ -115,7 +119,14 @@ class TodoState(rx.State):
         result = {}
         for group in self.all_groups:
             lists = [l for l, m in self.list_metadata.items() if m.get('groupName') == group]
-            result[group] = sorted(lists, key=lambda l: self.list_metadata.get(l, {}).get('listNo', 999))
+            lists = sorted(lists, key=lambda l: self.list_metadata.get(l, {}).get('listNo', 999))
+            # Partition preserving order: non-empty lists first, then empty ones.
+            non_empty = [l for l in lists if self.lists_with_tasks.get(l)]
+            if self.hide_empty:
+                result[group] = non_empty
+            else:
+                empty = [l for l in lists if not self.lists_with_tasks.get(l)]
+                result[group] = non_empty + empty
         return result
 
     @rx.event(background=True)
