@@ -179,8 +179,30 @@ def group_column(group_name: str) -> rx.Component:
     )
 
 
+def _list_body(list_name: str) -> rx.Component:
+    """The task rows (or 'No tasks') for a list — used in both card modes."""
+    tasks = TodoState.lists_with_tasks[list_name]
+    return rx.cond(
+        tasks != [],
+        rx.vstack(
+            rx.foreach(tasks, task_row),
+            spacing="0",
+            width="100%",
+            padding="0",
+        ),
+        rx.text(
+            "No tasks",
+            size="2",
+            color=TEXT_FAINT,
+            padding="14px",
+            text_align="center",
+        ),
+    )
+
+
 def list_column(list_name: str) -> rx.Component:
-    """Render a single list as a column with independent scrolling."""
+    """Render a single list card. Tasks area is either fixed-height/scrolling
+    or sized to its contents (no scroll), per the fit_cards toggle."""
     tasks = TodoState.lists_with_tasks[list_name]
 
     return rx.box(
@@ -211,29 +233,21 @@ def list_column(list_name: str) -> rx.Component:
                 background=BG_HEADER,
                 border_bottom=f"1px solid {BORDER}",
             ),
-            # Scrollable tasks area (limited to ~1/3 of screen)
-            rx.scroll_area(
-                rx.cond(
-                    tasks != [],
-                    rx.vstack(
-                        rx.foreach(tasks, task_row),
-                        spacing="0",
-                        width="100%",
-                        padding="0",
-                    ),
-                    rx.text(
-                        "No tasks",
-                        size="2",
-                        color=TEXT_FAINT,
-                        padding="14px",
-                        text_align="center",
-                    ),
+            # Tasks area: fit-to-content (no scroll) or fixed-height scrolling.
+            rx.cond(
+                TodoState.fit_cards,
+                rx.box(
+                    _list_body(list_name),
+                    width="100%",
                 ),
-                type_="auto",
-                scrollbars="vertical",
-                width="100%",
-                height=rx.cond(TodoState.transposed, "220px", "calc(33vh - 140px)"),
-                flex="none",
+                rx.scroll_area(
+                    _list_body(list_name),
+                    type_="auto",
+                    scrollbars="vertical",
+                    width="100%",
+                    height=rx.cond(TodoState.transposed, "220px", "calc(33vh - 140px)"),
+                    flex="none",
+                ),
             ),
             spacing="0",
             width="100%",
@@ -381,6 +395,19 @@ def index() -> rx.Component:
                                         size="1",
                                         variant="soft",
                                         color_scheme=rx.cond(TodoState.transposed, "blue", "gray"),
+                                        padding="3",
+                                    ),
+                                    rx.button(
+                                        rx.cond(
+                                            TodoState.fit_cards,
+                                            "↕ Fit to content",
+                                            "⤢ Fixed height",
+                                        ),
+                                        on_click=TodoState.toggle_fit_cards,
+                                        width="100%",
+                                        size="1",
+                                        variant="soft",
+                                        color_scheme=rx.cond(TodoState.fit_cards, "blue", "gray"),
                                         padding="3",
                                     ),
                                     rx.cond(

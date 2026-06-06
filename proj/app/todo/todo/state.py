@@ -82,6 +82,7 @@ class TodoState(rx.State):
     sync_status: str = ""
     hide_empty: bool = False
     transposed: bool = False
+    fit_cards: bool = False
     auth_status: str = ""
     user_id: str = ""
     auth_url: str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?client_id=588272a0-a5a2-409a-b938-3e8f94d13a36&redirect_uri=http%3A%2F%2Flocalhost%3A3001%2Fcallback&response_type=code&scope=Tasks.Read%20Calendars.ReadWrite%20User.Read"
@@ -124,6 +125,9 @@ class TodoState(rx.State):
 
     def toggle_transpose(self):
         self.transposed = not self.transposed
+
+    def toggle_fit_cards(self):
+        self.fit_cards = not self.fit_cards
 
     @rx.event(background=True)
     async def sync_calendar(self):
