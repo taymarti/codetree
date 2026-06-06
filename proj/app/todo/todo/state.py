@@ -53,14 +53,21 @@ class TodoState(rx.State):
             self.selected_groups.append(name)
 
     def force_refresh_tasks(self):
-        """Clear cache and force refresh."""
-        import os
+        """Clear cache and force refresh from Graph."""
         cache_file = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tasks_by_list.csv")
         if os.path.exists(cache_file):
             os.remove(cache_file)
         self.is_force_refreshing = True
+        self.loading = True
         self.selected_groups = []
-        self.load_tasks()
+        self.lists_with_tasks = {}
+        self.all_groups = []
+        self.lists_queried = 0
+        self.total_lists_to_query = 0
+        # Chain to the background loader. `load_tasks` is a background event,
+        # so it must be returned as an event to be scheduled — calling
+        # ``self.load_tasks()`` directly creates a coroutine that never runs.
+        return TodoState.load_tasks
 
     @rx.var(cache=True)
     def group_lists_map(self) -> dict[str, list[str]]:
@@ -77,28 +84,62 @@ class TodoState(rx.State):
 
         async with self:
             self.loading = True
+            self.error = ""
 
         try:
+            import re
             token = get_cached_token()
             headers = {"Authorization": f"Bearer {token}"}
-            
-            lists_resp = requests.get(f"{GRAPH_API_BASE}/me/todo/lists", headers=headers)
-            lists = lists_resp.json().get("value", [])
-            
+
+            # Source the lists (id -> name) and their grouping from the curated
+            # group_to_list config. The live /me/todo/lists endpoint only returns
+            # system lists for this consumer account (a known Graph bug), so we
+            # rely on the saved list IDs — captured once via a delta query — and
+            # only fall back to the live endpoint if the config is missing.
+            base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            group_path = os.path.join(base_dir, "group_to_list.csv.csv")
+            id_to_name = {}
+            list_metadata = {}
+            groups_order = {}
+            if os.path.exists(group_path):
+                with open(group_path) as f:
+                    for row in csv.DictReader(f):
+                        ln = row['displayName']
+                        id_to_name[row['id']] = ln
+                        list_metadata[ln] = {'groupName': row['groupName'], 'listNo': int(row['listNo'])}
+                        groups_order[int(row['groupNo'])] = row['groupName']
+            else:
+                lists_resp = requests.get(f"{GRAPH_API_BASE}/me/todo/lists", headers=headers)
+                for lst in lists_resp.json().get("value", []):
+                    id_to_name[lst['id']] = lst['displayName']
+
+            async with self:
+                self.total_lists_to_query = len(id_to_name)
+                self.lists_queried = 0
+
             lists_with_tasks = {}
             all_tasks = []
-            
-            for lst in lists:
-                name = lst['displayName']
-                if name.lower() in {'tasks', 'flagged emails', 'important', 'my day', 'planned'}:
-                    continue
-                    
-                tasks_resp = requests.get(f"{GRAPH_API_BASE}/me/todo/lists/{lst['id']}/tasks", headers=headers, params={"$top": 100})
-                tasks = tasks_resp.json().get("value", [])
-                active = [t for t in tasks if t.get("status") != "completed"]
-                lists_with_tasks[name] = active
-                all_tasks.extend(active)
-            
+            skip = {'tasks', 'flagged emails', 'important', 'my day', 'planned'}
+
+            for idx, (list_id, name) in enumerate(id_to_name.items(), 1):
+                if name.lower() not in skip:
+                    tasks_resp = requests.get(f"{GRAPH_API_BASE}/me/todo/lists/{list_id}/tasks", headers=headers, params={"$top": 100})
+                    tasks = tasks_resp.json().get("value", []) if tasks_resp.status_code == 200 else []
+                    active = []
+                    for t in tasks:
+                        if t.get("status") != "completed":
+                            t["title_html"] = re.sub(
+                                r'(#\w+)',
+                                r'<a href="#" style="color:#0f172a;text-decoration:underline">\1</a>',
+                                t.get("title", ""),
+                            )
+                            active.append(t)
+                    lists_with_tasks[name] = active
+                    all_tasks.extend(active)
+
+                async with self:
+                    self.lists_queried = idx
+
             csv_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tasks_by_list.csv")
             with open(csv_path, 'w', newline='') as f:
                 w = csv.writer(f)
@@ -108,28 +149,20 @@ class TodoState(rx.State):
                         due = task.get("dueDateTime", {}).get("dateTime", "").split("T")[0] if task.get("dueDateTime") else ""
                         w.writerow([list_name, task.get("title", ""), task.get("status", ""), task.get("importance", ""), due])
             
-            group_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "group_to_list.csv.csv")
-            list_metadata = {}
-            groups_order = {}
-            if os.path.exists(group_path):
-                with open(group_path) as f:
-                    for row in csv.DictReader(f):
-                        ln = row['displayName']
-                        list_metadata[ln] = {'groupName': row['groupName'], 'listNo': int(row['listNo'])}
-                        if ln not in lists_with_tasks:
-                            lists_with_tasks[ln] = []
-                        groups_order[int(row['groupNo'])] = row['groupName']
-                all_groups = [groups_order[i] for i in sorted(groups_order)]
-            else:
-                all_groups = []
-            
+            # Ensure every configured list shows up even if it has no active tasks.
+            for ln in list_metadata:
+                lists_with_tasks.setdefault(ln, [])
+            all_groups = [groups_order[i] for i in sorted(groups_order)]
+
             async with self:
                 self.tasks = all_tasks
                 self.lists_with_tasks = lists_with_tasks
                 self.list_metadata = list_metadata
                 self.all_groups = all_groups
                 self.loading = False
+                self.is_force_refreshing = False
         except Exception as e:
             async with self:
                 self.error = str(e)
                 self.loading = False
+                self.is_force_refreshing = False
