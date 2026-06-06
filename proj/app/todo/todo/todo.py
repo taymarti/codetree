@@ -402,6 +402,24 @@ def index() -> rx.Component:
                                         color_scheme="green",
                                         padding="3",
                                     ),
+                                    rx.button(
+                                        rx.cond(
+                                            TodoState.is_emailing,
+                                            "Sending...",
+                                            "✉ Email current view",
+                                        ),
+                                        on_click=TodoState.email_current_view,
+                                        is_disabled=TodoState.is_emailing | TodoState.loading,
+                                        width="100%",
+                                        size="1",
+                                        color_scheme="purple",
+                                        padding="3",
+                                    ),
+                                    rx.cond(
+                                        TodoState.email_status != "",
+                                        rx.text(TodoState.email_status, size="1", color=TEXT_DIM),
+                                        rx.box(),
+                                    ),
                                     _view_toggle(
                                         rx.cond(TodoState.transposed, "▦ Columns", "▤ Rows"),
                                         TodoState.transposed,
@@ -610,7 +628,7 @@ def index() -> rx.Component:
                                     rx.heading("Sign in required", size="5", color=TEXT),
                                     rx.link(
                                         rx.button("🔐 Sign in with Microsoft", size="2", color_scheme="blue"),
-                                        href="https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?client_id=588272a0-a5a2-409a-b938-3e8f94d13a36&redirect_uri=http%3A%2F%2Flocalhost%3A3001%2Fcallback&response_type=code&scope=Tasks.Read%20Calendars.ReadWrite%20User.Read",
+                                        href="https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?client_id=588272a0-a5a2-409a-b938-3e8f94d13a36&redirect_uri=http%3A%2F%2Flocalhost%3A3001%2Fcallback&response_type=code&scope=Tasks.Read%20Calendars.ReadWrite%20User.Read%20Mail.Send",
                                     ),
                                     spacing="4",
                                     align="center",

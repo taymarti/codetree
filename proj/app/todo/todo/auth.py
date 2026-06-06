@@ -5,7 +5,7 @@ from pathlib import Path
 import msal
 import requests
 
-GRAPH_SCOPES = ["Tasks.Read", "Calendars.ReadWrite", "User.Read"]
+GRAPH_SCOPES = ["Tasks.Read", "Calendars.ReadWrite", "User.Read", "Mail.Send"]
 GRAPH_API_BASE = "https://graph.microsoft.com/v1.0"
 
 # Paths

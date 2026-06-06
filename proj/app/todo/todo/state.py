@@ -105,6 +105,64 @@ def _run_calendar_sync():
         return 0, str(e)
 
 
+def _esc(s: str) -> str:
+    """Minimal HTML escaping for email content."""
+    return (s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _build_layout_html(groups: list, user: str) -> str:
+    """Build a clean HTML email body from [(group, [(list_name, [titles])])]."""
+    parts = [
+        '<div style="font-family:Segoe UI,Arial,sans-serif;color:#1f1f1f;max-width:760px">',
+    ]
+    for group, lists in groups:
+        parts.append(f'<h2 style="margin:24px 0 8px;font-size:20px;color:#0f172a">{_esc(group)}</h2>')
+        if not lists:
+            parts.append('<div style="color:#94a3b8;font-size:13px">(no lists)</div>')
+        for list_name, titles in lists:
+            parts.append(
+                '<div style="margin:10px 0 4px;font-weight:600;font-size:15px;color:#0f172a">'
+                f'{_esc(list_name)} <span style="color:#94a3b8;font-weight:400">({len(titles)})</span></div>'
+            )
+            if titles:
+                parts.append('<ul style="margin:4px 0 12px;padding-left:22px">')
+                for t in titles:
+                    parts.append(f'<li style="margin:2px 0;font-size:13px;color:#334155">{_esc(t)}</li>')
+                parts.append("</ul>")
+            else:
+                parts.append('<div style="color:#cbd5e1;font-size:12px;margin-bottom:10px">empty</div>')
+    parts.append("</div>")
+    return "".join(parts)
+
+
+def _send_layout_email(html: str, subject: str, recipient: str):
+    """Send the layout email via Microsoft Graph /me/sendMail. Returns (ok, error)."""
+    try:
+        token = get_cached_token()
+        if not token:
+            return False, "No authentication token"
+        if not recipient:
+            return False, "No recipient address"
+        payload = {
+            "message": {
+                "subject": subject,
+                "body": {"contentType": "HTML", "content": html},
+                "toRecipients": [{"emailAddress": {"address": recipient}}],
+            },
+            "saveToSentItems": True,
+        }
+        resp = requests.post(
+            f"{GRAPH_API_BASE}/me/sendMail",
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+            json=payload,
+        )
+        if resp.status_code in (200, 202):
+            return True, None
+        return False, f"HTTP {resp.status_code}: {resp.text[:200]}"
+    except Exception as e:
+        return False, str(e)
+
+
 class TodoState(rx.State):
     tasks: list[dict] = []
     lists_with_tasks: dict[str, list[dict]] = {}
@@ -115,6 +173,8 @@ class TodoState(rx.State):
     error: str = ""
     is_syncing: bool = False
     sync_status: str = ""
+    is_emailing: bool = False
+    email_status: str = ""
     hide_empty: bool = True
     transposed: bool = True
     fit_cards: bool = True
@@ -184,6 +244,43 @@ class TodoState(rx.State):
             self.sync_status = (
                 f"Sync failed: {err}" if err else f"Calendar synced: {count} event(s)"
             )
+
+    @rx.event(background=True)
+    async def email_current_view(self):
+        """Email the currently-shown groups/lists/tasks to the signed-in user."""
+        if self.auth_status != "authenticated":
+            return
+        async with self:
+            self.is_emailing = True
+            self.email_status = "Sending email..."
+            # Gather the current view (same ordering as the board).
+            recipient = self.user_id
+            groups = []
+            for group in self.all_groups:
+                if group not in self.selected_groups:
+                    continue
+                names = [l for l, m in self.list_metadata.items() if m.get("groupName") == group]
+                names.sort(key=lambda l: self.list_metadata.get(l, {}).get("listNo", 999))
+                non_empty = [l for l in names if self.lists_with_tasks.get(l)]
+                ordered = non_empty if self.hide_empty else non_empty + [l for l in names if not self.lists_with_tasks.get(l)]
+                lists = [(l, [t.get("title", "") for t in self.lists_with_tasks.get(l, [])]) for l in ordered]
+                groups.append((group, lists))
+
+        if not groups:
+            async with self:
+                self.is_emailing = False
+                self.email_status = "Select at least one group to email."
+            return
+
+        from datetime import datetime as _dt
+        subject = f"To-Do board — {_dt.now().strftime('%b %d, %Y')}"
+        html = _build_layout_html(groups, recipient)
+
+        import asyncio
+        ok, err = await asyncio.to_thread(_send_layout_email, html, subject, recipient)
+        async with self:
+            self.is_emailing = False
+            self.email_status = f"Emailed to {recipient}" if ok else f"Email failed: {err}"
 
     def force_refresh_tasks(self):
         """Clear cache and force refresh from Graph."""
