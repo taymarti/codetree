@@ -204,11 +204,22 @@ def list_column(list_name: str) -> rx.Component:
     """Render a single list card. Tasks area is either fixed-height/scrolling
     or sized to its contents (no scroll), per the fit_cards toggle."""
     tasks = TodoState.lists_with_tasks[list_name]
+    is_collapsed = TodoState.collapsed_lists.contains(list_name)
 
     return rx.box(
         rx.vstack(
-            # List header (sticky, doesn't scroll)
+            # List header — click to collapse/expand the card.
             rx.hstack(
+                rx.icon(
+                    "chevron_down",
+                    size=16,
+                    color=TEXT_DIM,
+                    flex_shrink="0",
+                    style={
+                        "transform": rx.cond(is_collapsed, "rotate(-90deg)", "rotate(0deg)"),
+                        "transition": "transform 0.15s ease",
+                    },
+                ),
                 rx.heading(
                     list_name,
                     size="3",
@@ -225,28 +236,35 @@ def list_column(list_name: str) -> rx.Component:
                     color=TEXT_DIM,
                     flex_shrink="0",
                 ),
+                on_click=lambda: TodoState.toggle_list_collapsed(list_name),
                 align="center",
                 spacing="2",
                 width="100%",
-                padding_x="14px",
+                padding_x="12px",
                 padding_y="11px",
                 background=BG_HEADER,
-                border_bottom=f"1px solid {BORDER}",
+                border_bottom=rx.cond(is_collapsed, "0px", f"1px solid {BORDER}"),
+                cursor="pointer",
+                _hover={"background": "#343434"},
             ),
-            # Tasks area: fit-to-content (no scroll) or fixed-height scrolling.
+            # Tasks area: hidden when collapsed; otherwise fit-to-content or scrolling.
             rx.cond(
-                TodoState.fit_cards,
-                rx.box(
-                    _list_body(list_name),
-                    width="100%",
-                ),
-                rx.scroll_area(
-                    _list_body(list_name),
-                    type_="auto",
-                    scrollbars="vertical",
-                    width="100%",
-                    height=rx.cond(TodoState.transposed, "220px", "calc(33vh - 140px)"),
-                    flex="none",
+                is_collapsed,
+                rx.fragment(),
+                rx.cond(
+                    TodoState.fit_cards,
+                    rx.box(
+                        _list_body(list_name),
+                        width="100%",
+                    ),
+                    rx.scroll_area(
+                        _list_body(list_name),
+                        type_="auto",
+                        scrollbars="vertical",
+                        width="100%",
+                        height=rx.cond(TodoState.transposed, "220px", "calc(33vh - 140px)"),
+                        flex="none",
+                    ),
                 ),
             ),
             spacing="0",
