@@ -22,7 +22,7 @@ CAPTURE_JS = (
     "(typeof html2canvas !== 'undefined' && document.getElementById('board-capture')"
     " ? html2canvas(document.getElementById('board-capture'),"
     " {backgroundColor: '#202020', scale: 1.5, useCORS: true})"
-    ".then(c => c.toDataURL('image/png')) : Promise.resolve(''))"
+    ".then(c => c.toDataURL('image/png')).catch(e => '') : Promise.resolve(''))"
 )
 
 
