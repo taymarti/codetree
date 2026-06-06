@@ -17,42 +17,93 @@ TEXT_FAINT = "#6f6f6f"    # tertiary / icons
 ACCENT = "#4cc2ff"        # To-Do blue accent
 
 
-def task_row(task: dict) -> rx.Component:
-    """Render a single task row with centered circle checkbox and hashtag links."""
-    # Use title_html if available (with hashtag links), otherwise fall back to title
-    title_content = task.get("title_html", task["title"])
+def _detail_row(label: str, value, value_color=TEXT_DIM) -> rx.Component:
+    """One 'Label: value' line in the hover card, shown only when value is set."""
+    return rx.cond(
+        value != "",
+        rx.hstack(
+            rx.text(label, size="1", color=TEXT_FAINT, width="72px", flex_shrink="0"),
+            rx.text(value, size="1", color=value_color, white_space="pre-wrap"),
+            spacing="2",
+            align="start",
+            width="100%",
+        ),
+        rx.fragment(),
+    )
 
-    return rx.hstack(
-        rx.box(
-            width="17px",
-            height="17px",
-            min_width="17px",
-            min_height="17px",
-            border=f"1.5px solid {TEXT_FAINT}",
-            border_radius="50%",
-            background="transparent",
-            _hover={"border_color": ACCENT},
-            cursor="pointer",
-            flex_shrink="0",
-            margin_top="1px",
+
+def task_details(task: dict) -> rx.Component:
+    """The hover-card panel showing a task's due date, importance, notes, etc."""
+    return rx.vstack(
+        rx.text(task["title"], weight="bold", size="2", color=TEXT, white_space="pre-wrap"),
+        rx.divider(border_color=BORDER),
+        _detail_row("Due", task["due_display"]),
+        _detail_row("Reminder", task["reminder_display"]),
+        _detail_row(
+            "Importance",
+            task["importance_display"],
+            value_color=rx.cond(task["importance_display"] == "High", "#ff6b6b", TEXT_DIM),
         ),
-        rx.html(
-            title_content,
-            custom_style={
-                "flex": "1",
-                "word-break": "break-word",
-                "font-size": "13px",
-                "color": TEXT,
-                "line-height": "1.45",
-            },
-        ),
-        spacing="3",
-        width="100%",
-        padding_x="14px",
-        padding_y="9px",
-        border_bottom=f"1px solid {BORDER}",
+        _detail_row("Notes", task["notes"]),
+        _detail_row("Subtasks", task["subtasks_display"]),
+        spacing="2",
         align="start",
-        _hover={"background": BG_HOVER},
+        width="100%",
+    )
+
+
+def task_row(task: dict) -> rx.Component:
+    """Render a task row (circle + title) with a hover card of full details."""
+    return rx.hover_card.root(
+        rx.hover_card.trigger(
+            rx.hstack(
+                rx.box(
+                    width="17px",
+                    height="17px",
+                    min_width="17px",
+                    min_height="17px",
+                    border=f"1.5px solid {TEXT_FAINT}",
+                    border_radius="50%",
+                    background="transparent",
+                    _hover={"border_color": ACCENT},
+                    cursor="pointer",
+                    flex_shrink="0",
+                    margin_top="1px",
+                ),
+                rx.html(
+                    task["title_html"],
+                    custom_style={
+                        "flex": "1",
+                        "word-break": "break-word",
+                        "font-size": "13px",
+                        "color": TEXT,
+                        "line-height": "1.45",
+                    },
+                ),
+                spacing="3",
+                width="100%",
+                padding_x="14px",
+                padding_y="9px",
+                border_bottom=f"1px solid {BORDER}",
+                align="start",
+                _hover={"background": BG_HOVER},
+                cursor="default",
+            ),
+        ),
+        rx.hover_card.content(
+            task_details(task),
+            side="right",
+            align="start",
+            side_offset=6,
+            max_width="340px",
+            background=BG_HEADER,
+            border=f"1px solid {BORDER}",
+            border_radius="8px",
+            padding="12px",
+            box_shadow="0 10px 30px rgba(0,0,0,0.55)",
+        ),
+        open_delay=250,
+        close_delay=80,
     )
 
 

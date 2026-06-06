@@ -2,9 +2,51 @@ import reflex as rx
 import requests
 import csv
 import os
+import re
+from datetime import datetime
 from todo.auth import get_cached_token, get_user_info, get_auth_url
 
 GRAPH_API_BASE = "https://graph.microsoft.com/v1.0"
+
+
+def _fmt_dt(iso: str, with_time: bool = False) -> str:
+    """Format a Graph dateTime as MM/DD/YYYY (optionally with time), or ''."""
+    if not iso:
+        return ""
+    try:
+        dt = datetime.fromisoformat(iso.replace("Z", "").split(".")[0])
+        if with_time:
+            return dt.strftime("%m/%d/%Y %I:%M %p")
+        return dt.strftime("%m/%d/%Y")
+    except Exception:
+        try:
+            y, m, d = iso.split("T")[0].split("-")
+            return f"{m}/{d}/{y}"
+        except Exception:
+            return ""
+
+
+def _annotate_task(t: dict) -> dict:
+    """Add display fields (title_html + hover details) to a raw Graph task."""
+    title = t.get("title", "")
+    t["title_html"] = re.sub(
+        r'(#\w+)',
+        r'<a href="#" style="color:#4cc2ff;text-decoration:none">\1</a>',
+        title,
+    )
+    t["due_display"] = _fmt_dt((t.get("dueDateTime") or {}).get("dateTime", ""))
+    t["reminder_display"] = _fmt_dt((t.get("reminderDateTime") or {}).get("dateTime", ""), with_time=True)
+    imp = (t.get("importance") or "normal")
+    t["importance_display"] = imp[:1].upper() + imp[1:]
+    t["notes"] = ((t.get("body") or {}).get("content", "") or "").strip()
+    # Sub-tasks (To-Do checklist items / steps), as a ☐/☑ checklist string.
+    items = t.get("checklistItems") or []
+    t["subtask_count"] = len(items)
+    t["subtasks_display"] = "\n".join(
+        ("☑ " if c.get("isChecked") else "☐ ") + (c.get("displayName") or "")
+        for c in items
+    )
+    return t
 
 
 def _run_calendar_sync():
@@ -150,9 +192,14 @@ class TodoState(rx.State):
                 import json
                 with open(cache_path) as f:
                     data = json.load(f)
+                lwt = data.get("lists_with_tasks", {})
+                # Backfill display fields so older caches still get hover details.
+                for _tasks in lwt.values():
+                    for _t in _tasks:
+                        _annotate_task(_t)
                 async with self:
                     self.tasks = data.get("tasks", [])
-                    self.lists_with_tasks = data.get("lists_with_tasks", {})
+                    self.lists_with_tasks = lwt
                     self.list_metadata = data.get("list_metadata", {})
                     self.all_groups = data.get("all_groups", [])
                     self.loading = False
@@ -197,17 +244,9 @@ class TodoState(rx.State):
 
             for idx, (list_id, name) in enumerate(id_to_name.items(), 1):
                 if name.lower() not in skip:
-                    tasks_resp = requests.get(f"{GRAPH_API_BASE}/me/todo/lists/{list_id}/tasks", headers=headers, params={"$top": 100})
+                    tasks_resp = requests.get(f"{GRAPH_API_BASE}/me/todo/lists/{list_id}/tasks", headers=headers, params={"$top": 100, "$expand": "checklistItems"})
                     tasks = tasks_resp.json().get("value", []) if tasks_resp.status_code == 200 else []
-                    active = []
-                    for t in tasks:
-                        if t.get("status") != "completed":
-                            t["title_html"] = re.sub(
-                                r'(#\w+)',
-                                r'<a href="#" style="color:#4cc2ff;text-decoration:none">\1</a>',
-                                t.get("title", ""),
-                            )
-                            active.append(t)
+                    active = [_annotate_task(t) for t in tasks if t.get("status") != "completed"]
                     lists_with_tasks[name] = active
                     all_tasks.extend(active)
 
