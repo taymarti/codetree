@@ -110,25 +110,27 @@ def _fetch_list_tasks(list_id: str, name: str, headers: dict):
         return name, []
 
 
-def _run_calendar_sync():
-    """Run the calendar sync from uncompleted_tasks.csv. Returns (count, error).
+def _load_sync_tasks():
+    """Load (token, tasks-to-sync) for the calendar sync. Blocking."""
+    import sys
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if base_dir not in sys.path:
+        sys.path.insert(0, base_dir)
+    import sync_to_calendar as cal
+    token = get_cached_token()
+    if not token:
+        return None, []
+    return token, cal.load_tasks_from_csv()
 
-    Blocking I/O — call via ``asyncio.to_thread`` from a background event.
-    """
+
+def _sync_one_task(token, task):
+    """Create/update the calendar event for a single task. Returns (ok, message)."""
+    import sync_to_calendar as cal
     try:
-        import sys
-        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        if base_dir not in sys.path:
-            sys.path.insert(0, base_dir)
-        import sync_to_calendar as cal
-
-        token = get_cached_token()
-        if not token:
-            return 0, "No authentication token"
-        count = cal.sync_tasks_to_calendar(token, dry_run=False)
-        return count, None
+        success, message, _ = cal.create_or_update_event(token, task, dry_run=False)
+        return success, message
     except Exception as e:
-        return 0, str(e)
+        return False, str(e)
 
 
 def _send_screenshot_email(content_b64: str, recipient: str, mime: str = "image/png"):
@@ -242,11 +244,26 @@ class TodoState(rx.State):
             self.is_syncing = True
             self.sync_status = "Syncing to calendar..."
         import asyncio
-        count, err = await asyncio.to_thread(_run_calendar_sync)
+        token, tasks = await asyncio.to_thread(_load_sync_tasks)
+        if not token:
+            async with self:
+                self.is_syncing = False
+                self.sync_status = "Sync failed: not signed in"
+            return
+        total = len(tasks)
+        ok = 0
+        for i, task in enumerate(tasks, 1):
+            # Each event create/update runs off the event loop; update the count
+            # as we go so the status reflects real progress.
+            success, _ = await asyncio.to_thread(_sync_one_task, token, task)
+            ok += 1 if success else 0
+            async with self:
+                self.sync_status = f"Syncing to calendar: {i} / {total}"
+        failed = total - ok
         async with self:
             self.is_syncing = False
             self.sync_status = (
-                f"Sync failed: {err}" if err else f"Calendar synced: {count} event(s)"
+                f"Calendar synced: {ok} event(s)" + (f", {failed} failed" if failed else "")
             )
 
     def begin_email(self):
