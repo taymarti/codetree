@@ -81,8 +81,8 @@ class TodoState(rx.State):
     is_syncing: bool = False
     sync_status: str = ""
     hide_empty: bool = False
-    transposed: bool = False
-    fit_cards: bool = False
+    transposed: bool = True
+    fit_cards: bool = True
     collapsed_lists: list[str] = []
     auth_status: str = ""
     user_id: str = ""

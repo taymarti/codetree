@@ -17,6 +17,24 @@ TEXT_FAINT = "#6f6f6f"    # tertiary / icons
 ACCENT = "#4cc2ff"        # To-Do blue accent
 
 
+def _view_toggle(label, active, on_click) -> rx.Component:
+    """High-contrast pill toggle for the view options (Columns/Rows, Fit/Fixed)."""
+    return rx.button(
+        label,
+        on_click=on_click,
+        width="100%",
+        size="1",
+        padding="3",
+        cursor="pointer",
+        weight="medium",
+        variant="surface",
+        background=rx.cond(active, ACCENT, "#323232"),
+        color=rx.cond(active, "#0b2531", TEXT),
+        border=rx.cond(active, f"1px solid {ACCENT}", "1px solid #565656"),
+        _hover={"background": rx.cond(active, "#6fceff", "#3f3f3f")},
+    )
+
+
 def _detail_row(label: str, value, value_color=TEXT_DIM) -> rx.Component:
     """One 'Label: value' line in the hover card, shown only when value is set."""
     return rx.cond(
@@ -384,31 +402,15 @@ def index() -> rx.Component:
                                         color_scheme="green",
                                         padding="3",
                                     ),
-                                    rx.button(
-                                        rx.cond(
-                                            TodoState.transposed,
-                                            "▤ Rows",
-                                            "▦ Columns",
-                                        ),
-                                        on_click=TodoState.toggle_transpose,
-                                        width="100%",
-                                        size="1",
-                                        variant="soft",
-                                        color_scheme=rx.cond(TodoState.transposed, "blue", "gray"),
-                                        padding="3",
+                                    _view_toggle(
+                                        rx.cond(TodoState.transposed, "▦ Columns", "▤ Rows"),
+                                        TodoState.transposed,
+                                        TodoState.toggle_transpose,
                                     ),
-                                    rx.button(
-                                        rx.cond(
-                                            TodoState.fit_cards,
-                                            "↕ Fit to content",
-                                            "⤢ Fixed height",
-                                        ),
-                                        on_click=TodoState.toggle_fit_cards,
-                                        width="100%",
-                                        size="1",
-                                        variant="soft",
-                                        color_scheme=rx.cond(TodoState.fit_cards, "blue", "gray"),
-                                        padding="3",
+                                    _view_toggle(
+                                        rx.cond(TodoState.fit_cards, "↕ Fit to content", "⤢ Fixed height"),
+                                        TodoState.fit_cards,
+                                        TodoState.toggle_fit_cards,
                                     ),
                                     rx.cond(
                                         TodoState.sync_status != "",
