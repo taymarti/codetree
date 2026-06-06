@@ -170,7 +170,7 @@ class TodoState(rx.State):
                         if t.get("status") != "completed":
                             t["title_html"] = re.sub(
                                 r'(#\w+)',
-                                r'<a href="#" style="color:#0f172a;text-decoration:underline">\1</a>',
+                                r'<a href="#" style="color:#4cc2ff;text-decoration:none">\1</a>',
                                 t.get("title", ""),
                             )
                             active.append(t)

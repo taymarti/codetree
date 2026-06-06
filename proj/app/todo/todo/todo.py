@@ -1,6 +1,20 @@
-"""Todo app UI - Professional To Do style."""
+"""Todo app UI - Microsoft To-Do (dark) inspired styling."""
 import reflex as rx
 from todo.state import TodoState
+
+# --- Design tokens (Microsoft To-Do dark theme) ---
+FONT = "'Segoe UI', 'Segoe UI Web (West European)', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', sans-serif"
+BG_APP = "#202020"        # main content background
+BG_SIDEBAR = "#1b1b1b"    # left navigation
+BG_SURFACE = "#252526"    # list columns / cards
+BG_HEADER = "#2d2d2d"     # list/column header strip
+BG_HOVER = "rgba(255,255,255,0.06)"
+BG_SELECTED = "rgba(255,255,255,0.10)"
+BORDER = "#333333"
+TEXT = "#f3f3f3"          # primary text
+TEXT_DIM = "#a0a0a0"      # secondary text
+TEXT_FAINT = "#6f6f6f"    # tertiary / icons
+ACCENT = "#4cc2ff"        # To-Do blue accent
 
 
 def task_row(task: dict) -> rx.Component:
@@ -9,38 +23,36 @@ def task_row(task: dict) -> rx.Component:
     title_content = task.get("title_html", task["title"])
 
     return rx.hstack(
-        rx.button(
-            "",
-            width="20px",
-            height="20px",
-            min_width="20px",
-            min_height="20px",
-            padding="0",
-            border="2px solid #0f172a",
+        rx.box(
+            width="17px",
+            height="17px",
+            min_width="17px",
+            min_height="17px",
+            border=f"1.5px solid {TEXT_FAINT}",
             border_radius="50%",
             background="transparent",
-            _hover={"bg": "rgba(15, 23, 42, 0.05)"},
+            _hover={"border_color": ACCENT},
             cursor="pointer",
-            margin_top="2",
+            flex_shrink="0",
+            margin_top="1px",
         ),
         rx.html(
             title_content,
             custom_style={
                 "flex": "1",
                 "word-break": "break-word",
-                "font-size": "0.875rem",
-                "color": "#334155",
-                "line-height": "1.8",
+                "font-size": "13px",
+                "color": TEXT,
+                "line-height": "1.45",
             },
         ),
-        spacing="5",
+        spacing="3",
         width="100%",
-        padding="8",
-        padding_bottom="10",
-        margin_bottom="0",
-        border_bottom="1px solid #e2e8f0",
+        padding_x="14px",
+        padding_y="9px",
+        border_bottom=f"1px solid {BORDER}",
         align="start",
-        _hover={"bg": "#f9fafb"},
+        _hover={"background": BG_HOVER},
     )
 
 
@@ -51,13 +63,11 @@ def group_section(group_name: str) -> rx.Component:
             # Group header
             rx.heading(
                 group_name,
-                size="6",
+                size="5",
                 weight="bold",
-                color="#0f172a",
-                padding_left="0",
-                padding_right="0",
-                padding_top="32",
-                padding_bottom="16",
+                color=TEXT,
+                letter_spacing="-0.01em",
+                padding_bottom="14px",
             ),
             # Horizontal scrolling lists container
             rx.box(
@@ -66,12 +76,9 @@ def group_section(group_name: str) -> rx.Component:
                         TodoState.group_lists_map[group_name],
                         list_column,
                     ),
-                    spacing="2",
+                    spacing="4",
                     width="fit-content",
-                    padding_left="0",
-                    padding_right="12",
-                    padding_top="12",
-                    padding_bottom="0",
+                    padding_bottom="4px",
                 ),
                 width="100%",
                 overflow_x="auto",
@@ -81,12 +88,8 @@ def group_section(group_name: str) -> rx.Component:
             width="100%",
         ),
         width="100%",
-        padding="20",
-        padding_top="24",
-        padding_bottom="24",
-        margin_bottom="20",
-        background="#fafbfc",
-        border_radius="8px",
+        padding_y="8px",
+        margin_bottom="20px",
     )
 
 
@@ -97,26 +100,30 @@ def list_column(list_name: str) -> rx.Component:
     return rx.box(
         rx.vstack(
             # List header (sticky, doesn't scroll)
-            rx.vstack(
+            rx.hstack(
                 rx.heading(
                     list_name,
-                    size="4",
+                    size="3",
                     weight="bold",
-                    color="#0f172a",
+                    color=TEXT,
                     word_break="break-word",
-                    padding_left="10",
-                    padding_right="10",
-                    padding_top="14",
-                    padding_bottom="12",
                     margin="0",
-                    background="#f9fafb",
-                    border_bottom="2px solid #e2e8f0",
-                    text_align="center",
-                    width="100%",
+                    flex="1",
                 ),
-                spacing="0",
+                rx.text(
+                    tasks.length(),
+                    size="1",
+                    weight="medium",
+                    color=TEXT_DIM,
+                    flex_shrink="0",
+                ),
+                align="center",
+                spacing="2",
                 width="100%",
-                padding="0",
+                padding_x="14px",
+                padding_y="11px",
+                background=BG_HEADER,
+                border_bottom=f"1px solid {BORDER}",
             ),
             # Scrollable tasks area (limited to ~1/3 of screen)
             rx.scroll_area(
@@ -127,24 +134,17 @@ def list_column(list_name: str) -> rx.Component:
                         spacing="0",
                         width="100%",
                         padding="0",
-                        custom_style={
-                            "& > :nth-child(odd)": {
-                                "background-color": "#ffffff"
-                            },
-                            "& > :nth-child(even)": {
-                                "background-color": "#f8fafc"
-                            }
-                        }
                     ),
                     rx.text(
                         "No tasks",
                         size="2",
-                        color="#94a3b8",
-                        padding="10",
+                        color=TEXT_FAINT,
+                        padding="14px",
                         text_align="center",
                     ),
                 ),
                 type_="auto",
+                scrollbars="vertical",
                 width="100%",
                 height="calc(33vh - 140px)",
                 flex="none",
@@ -153,9 +153,10 @@ def list_column(list_name: str) -> rx.Component:
             width="100%",
         ),
         width="100%",
-        min_width="380px",
-        max_width="420px",
-        border="1px solid #e2e8f0",
+        min_width="320px",
+        max_width="360px",
+        background=BG_SURFACE,
+        border=f"1px solid {BORDER}",
         border_radius="8px",
         overflow="hidden",
         display="flex",
@@ -170,20 +171,21 @@ def sidebar_section(title: str, children: list) -> rx.Component:
             title,
             size="1",
             weight="bold",
-            color="#64748b",
+            color=TEXT_DIM,
             text_transform="uppercase",
-            letter_spacing="0.05em",
-            padding_bottom="3",
+            letter_spacing="0.06em",
+            padding_bottom="2px",
         ),
         rx.vstack(
             *children,
-            spacing="4",
+            spacing="2",
             width="100%",
         ),
-        spacing="5",
+        spacing="3",
         width="100%",
-        padding_bottom="8",
-        border_bottom="1px solid #e2e8f0",
+        padding_bottom="14px",
+        margin_bottom="6px",
+        border_bottom=f"1px solid {BORDER}",
     )
 
 
@@ -209,22 +211,28 @@ def sidebar_group_item(group_name: str) -> rx.Component:
 
     return rx.hstack(
         rx.checkbox(
-            is_checked=is_checked,
-            on_change=lambda _: TodoState.toggle_group(group_name),
+            checked=is_checked,
+            color_scheme="blue",
+            size="1",
+            style={"pointer_events": "none"},
         ),
         rx.text(
             group_name,
             size="2",
-            weight="medium",
-            color=rx.cond(is_checked, "#0f172a", "#64748b"),
+            weight=rx.cond(is_checked, "medium", "regular"),
+            color=rx.cond(is_checked, TEXT, TEXT_DIM),
             flex="1",
         ),
-        spacing="4",
+        on_click=lambda: TodoState.toggle_group(group_name),
+        spacing="3",
         width="100%",
-        padding="5",
-        padding_bottom="4",
-        margin_bottom="2",
-        _hover={"bg": "#f1f5f9"},
+        padding_x="8px",
+        padding_y="6px",
+        border_radius="4px",
+        background=rx.cond(is_checked, BG_SELECTED, "transparent"),
+        _hover={"background": BG_HOVER},
+        cursor="pointer",
+        align="center",
     )
 
 
@@ -288,7 +296,7 @@ def index() -> rx.Component:
                                         rx.text(
                                             TodoState.sync_status,
                                             size="1",
-                                            color="#64748b",
+                                            color=TEXT_DIM,
                                         ),
                                         rx.box(),
                                     ),
@@ -300,7 +308,7 @@ def index() -> rx.Component:
                                     rx.text(
                                         TodoState.user_id,
                                         size="1",
-                                        color="#64748b",
+                                        color=TEXT_DIM,
                                         padding="3",
                                     ),
                                     rx.box(),
@@ -313,7 +321,7 @@ def index() -> rx.Component:
                                 "Groups",
                                 size="1",
                                 weight="bold",
-                                color="#64748b",
+                                color=TEXT_DIM,
                                 text_transform="uppercase",
                                 letter_spacing="0.05em",
                                 padding_bottom="3",
@@ -331,36 +339,34 @@ def index() -> rx.Component:
                                 rx.text(
                                     "No groups yet",
                                     size="1",
-                                    color="#cbd5e1",
+                                    color=TEXT_FAINT,
                                 ),
                             ),
-                            spacing="5",
+                            spacing="3",
                             width="100%",
-                            padding_bottom="8",
-                            border_bottom="1px solid #e2e8f0",
+                            padding_bottom="4px",
                         ),
-                        spacing="0",
                         width="100%",
-                        padding_left="24",
-                        padding_right="16",
-                        padding_top="20",
-                        padding_bottom="20",
+                        padding_left="16px",
+                        padding_right="12px",
+                        padding_top="18px",
+                        padding_bottom="18px",
+                        spacing="4",
                         overflow_y="auto",
-                        height="calc(100vh - 32px)",
+                        height="100vh",
                     ),
-                    width="380px",
-                    border_right="2px solid #e2e8f0",
-                    bg="#f8fafc",
-                    min_height="calc(100vh - 32px)",
-                    margin_right="8",
+                    width="300px",
+                    border_right=f"1px solid {BORDER}",
+                    bg=BG_SIDEBAR,
+                    min_height="100vh",
                 ),
                 # Main content
                 rx.cond(
                     TodoState.is_force_refreshing,
                     rx.box(
                         rx.vstack(
-                            rx.heading("Refreshing from Graph...", size="5", color="#0f172a"),
-                            rx.text("Querying Microsoft Graph for latest tasks", size="3", color="#64748b"),
+                            rx.heading("Refreshing from Graph...", size="5", color=TEXT),
+                            rx.text("Querying Microsoft Graph for latest tasks", size="3", color=TEXT_DIM),
                             rx.vstack(
                                 rx.text(
                                     rx.cond(
@@ -369,7 +375,7 @@ def index() -> rx.Component:
                                         "Initializing..."
                                     ),
                                     size="2",
-                                    color="#94a3b8",
+                                    color=TEXT_FAINT,
                                 ),
                                 rx.progress(
                                     value=rx.cond(
@@ -378,6 +384,7 @@ def index() -> rx.Component:
                                         0
                                     ),
                                     width="300px",
+                                    color_scheme="blue",
                                 ),
                                 spacing="3",
                                 align="center",
@@ -387,11 +394,10 @@ def index() -> rx.Component:
                             align="center",
                             justify="center",
                             width="100%",
-                            height="calc(100vh - 32px)",
+                            height="100vh",
                         ),
                         width="100%",
-                        bg="white",
-                        margin_left="4",
+                        bg=BG_APP,
                     ),
                     rx.cond(
                         TodoState.auth_status == "authenticated",
@@ -420,27 +426,25 @@ def index() -> rx.Component:
                                     width="100%",
                                 ),
                                 width="100%",
-                                min_height="calc(100vh - 32px)",
-                                bg="white",
-                                margin_left="4",
+                                min_height="100vh",
+                                bg=BG_APP,
                             ),
                             rx.box(
                                 rx.vstack(
-                                    rx.text("Select groups to view tasks", size="3", color="#94a3b8", text_align="center"),
+                                    rx.text("Select groups to view tasks", size="3", color=TEXT_FAINT, text_align="center"),
                                     spacing="4",
                                     align="center",
                                     justify="center",
                                     width="100%",
-                                    height="calc(100vh - 32px)",
+                                    height="100vh",
                                 ),
                                 width="100%",
-                                bg="white",
-                                margin_left="4",
+                                bg=BG_APP,
                             ),
                         ),
                         rx.box(
                             rx.vstack(
-                                rx.heading("Sign in required", size="5", color="#0f172a"),
+                                rx.heading("Sign in required", size="5", color=TEXT),
                                 rx.link(
                                     rx.button("🔐 Sign in with Microsoft", size="2", color_scheme="blue"),
                                     href="http://localhost:3001/signin",
@@ -450,17 +454,17 @@ def index() -> rx.Component:
                                 align="center",
                                 justify="center",
                                 width="100%",
-                                height="calc(100vh - 32px)",
+                                height="100vh",
                             ),
                             width="100%",
-                            bg="white",
-                            margin_left="4",
+                            bg=BG_APP,
                         ),
                     ),
                 ),
                 spacing="0",
                 width="100%",
-                height="calc(100vh - 32px)",
+                height="100vh",
+                align="stretch",
             ),
             spacing="0",
             width="100%",
@@ -468,8 +472,9 @@ def index() -> rx.Component:
         ),
         width="100%",
         height="100vh",
-        padding="4",
-        bg="#ffffff",
+        bg=BG_APP,
+        color=TEXT,
+        font_family=FONT,
     )
 
 
@@ -478,7 +483,7 @@ def callback():
     """OAuth callback handler - just redirect home."""
     return rx.box(
         rx.vstack(
-            rx.heading("Redirecting...", size="5"),
+            rx.heading("Redirecting...", size="5", color=TEXT),
             rx.script("window.location.href = '/';"),
             spacing="4",
             align="center",
@@ -488,10 +493,19 @@ def callback():
         ),
         width="100%",
         height="100vh",
-        bg="white",
+        bg=BG_APP,
+        color=TEXT,
+        font_family=FONT,
     )
 
 
-app = rx.App()
+app = rx.App(
+    theme=rx.theme(
+        appearance="dark",
+        accent_color="blue",
+        gray_color="slate",
+        radius="medium",
+    ),
+)
 app.add_page(index)
 app.add_page(callback)
