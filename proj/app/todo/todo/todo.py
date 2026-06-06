@@ -597,22 +597,38 @@ def index() -> rx.Component:
                                 bg=BG_APP,
                             ),
                         ),
-                        rx.box(
-                            rx.vstack(
-                                rx.heading("Sign in required", size="5", color=TEXT),
-                                rx.link(
-                                    rx.button("🔐 Sign in with Microsoft", size="2", color_scheme="blue"),
-                                    href="http://localhost:3001/signin",
-                                    is_external=True,
+                        rx.cond(
+                            # Only show the sign-in screen once we've *confirmed*
+                            # there's no valid token. While auth_status is still
+                            # "" the startup check is in flight — show a spinner so
+                            # a returning user isn't sent to sign in prematurely.
+                            TodoState.auth_status == "unauthenticated",
+                            rx.box(
+                                rx.vstack(
+                                    rx.heading("Sign in required", size="5", color=TEXT),
+                                    rx.link(
+                                        rx.button("🔐 Sign in with Microsoft", size="2", color_scheme="blue"),
+                                        href="http://localhost:3001/signin",
+                                        is_external=True,
+                                    ),
+                                    spacing="4",
+                                    align="center",
+                                    justify="center",
+                                    width="100%",
+                                    height="100vh",
                                 ),
-                                spacing="4",
-                                align="center",
-                                justify="center",
                                 width="100%",
-                                height="100vh",
+                                bg=BG_APP,
                             ),
-                            width="100%",
-                            bg=BG_APP,
+                            rx.box(
+                                rx.center(
+                                    rx.spinner(size="3", color="blue"),
+                                    width="100%",
+                                    height="100vh",
+                                ),
+                                width="100%",
+                                bg=BG_APP,
+                            ),
                         ),
                     ),
                 ),
