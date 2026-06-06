@@ -105,49 +105,26 @@ def _run_calendar_sync():
         return 0, str(e)
 
 
-def _esc(s: str) -> str:
-    """Minimal HTML escaping for email content."""
-    return (s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
-def _build_layout_html(groups: list, user: str) -> str:
-    """Build a clean HTML email body from [(group, [(list_name, [titles])])]."""
-    parts = [
-        '<div style="font-family:Segoe UI,Arial,sans-serif;color:#1f1f1f;max-width:760px">',
-    ]
-    for group, lists in groups:
-        parts.append(f'<h2 style="margin:24px 0 8px;font-size:20px;color:#0f172a">{_esc(group)}</h2>')
-        if not lists:
-            parts.append('<div style="color:#94a3b8;font-size:13px">(no lists)</div>')
-        for list_name, titles in lists:
-            parts.append(
-                '<div style="margin:10px 0 4px;font-weight:600;font-size:15px;color:#0f172a">'
-                f'{_esc(list_name)} <span style="color:#94a3b8;font-weight:400">({len(titles)})</span></div>'
-            )
-            if titles:
-                parts.append('<ul style="margin:4px 0 12px;padding-left:22px">')
-                for t in titles:
-                    parts.append(f'<li style="margin:2px 0;font-size:13px;color:#334155">{_esc(t)}</li>')
-                parts.append("</ul>")
-            else:
-                parts.append('<div style="color:#cbd5e1;font-size:12px;margin-bottom:10px">empty</div>')
-    parts.append("</div>")
-    return "".join(parts)
-
-
-def _send_layout_email(html: str, subject: str, recipient: str):
-    """Send the layout email via Microsoft Graph /me/sendMail. Returns (ok, error)."""
+def _send_screenshot_email(content_b64: str, recipient: str):
+    """Email a PNG screenshot (base64) of the board via Graph /me/sendMail."""
     try:
         token = get_cached_token()
         if not token:
             return False, "No authentication token"
         if not recipient:
             return False, "No recipient address"
+        subject = f"To-Do board — {datetime.now().strftime('%b %d, %Y')}"
         payload = {
             "message": {
                 "subject": subject,
-                "body": {"contentType": "HTML", "content": html},
+                "body": {"contentType": "HTML", "content": "<p>Your To-Do board snapshot is attached.</p>"},
                 "toRecipients": [{"emailAddress": {"address": recipient}}],
+                "attachments": [{
+                    "@odata.type": "#microsoft.graph.fileAttachment",
+                    "name": "todo-board.png",
+                    "contentType": "image/png",
+                    "contentBytes": content_b64,
+                }],
             },
             "saveToSentItems": True,
         }
@@ -245,39 +222,29 @@ class TodoState(rx.State):
                 f"Sync failed: {err}" if err else f"Calendar synced: {count} event(s)"
             )
 
-    @rx.event(background=True)
-    async def email_current_view(self):
-        """Email the currently-shown groups/lists/tasks to the signed-in user."""
-        if self.auth_status != "authenticated":
-            return
-        async with self:
-            self.is_emailing = True
-            self.email_status = "Sending email..."
-            # Gather the current view (same ordering as the board).
-            recipient = self.user_id
-            groups = []
-            for group in self.all_groups:
-                if group not in self.selected_groups:
-                    continue
-                names = [l for l, m in self.list_metadata.items() if m.get("groupName") == group]
-                names.sort(key=lambda l: self.list_metadata.get(l, {}).get("listNo", 999))
-                non_empty = [l for l in names if self.lists_with_tasks.get(l)]
-                ordered = non_empty if self.hide_empty else non_empty + [l for l in names if not self.lists_with_tasks.get(l)]
-                lists = [(l, [t.get("title", "") for t in self.lists_with_tasks.get(l, [])]) for l in ordered]
-                groups.append((group, lists))
+    def begin_email(self):
+        """Flip UI into 'capturing' state before the browser snapshots the board."""
+        self.is_emailing = True
+        self.email_status = "Capturing screenshot..."
 
-        if not groups:
+    @rx.event(background=True)
+    async def email_screenshot(self, data_url: str):
+        """Receive the html2canvas PNG data URL from the browser and email it."""
+        if self.auth_status != "authenticated":
             async with self:
                 self.is_emailing = False
-                self.email_status = "Select at least one group to email."
+                self.email_status = "Not signed in"
+            return
+        if not data_url or "," not in data_url:
+            async with self:
+                self.is_emailing = False
+                self.email_status = "Could not capture the board"
             return
 
-        from datetime import datetime as _dt
-        subject = f"To-Do board — {_dt.now().strftime('%b %d, %Y')}"
-        html = _build_layout_html(groups, recipient)
-
+        recipient = self.user_id
+        content_b64 = data_url.split(",", 1)[1]
         import asyncio
-        ok, err = await asyncio.to_thread(_send_layout_email, html, subject, recipient)
+        ok, err = await asyncio.to_thread(_send_screenshot_email, content_b64, recipient)
         async with self:
             self.is_emailing = False
             self.email_status = f"Emailed to {recipient}" if ok else f"Email failed: {err}"

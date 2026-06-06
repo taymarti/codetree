@@ -16,6 +16,15 @@ TEXT_DIM = "#a0a0a0"      # secondary text
 TEXT_FAINT = "#6f6f6f"    # tertiary / icons
 ACCENT = "#4cc2ff"        # To-Do blue accent
 
+# JS expression: snapshot the board element to a PNG data URL via html2canvas.
+# Resolves to "" if the board isn't on screen. Returned to email_screenshot().
+CAPTURE_JS = (
+    "(typeof html2canvas !== 'undefined' && document.getElementById('board-capture')"
+    " ? html2canvas(document.getElementById('board-capture'),"
+    " {backgroundColor: '#202020', scale: 1.5, useCORS: true})"
+    ".then(c => c.toDataURL('image/png')) : Promise.resolve(''))"
+)
+
 
 def _view_toggle(label, active, on_click) -> rx.Component:
     """High-contrast pill toggle for the view options (Columns/Rows, Fit/Fixed)."""
@@ -354,6 +363,7 @@ def index() -> rx.Component:
     return rx.box(
         rx.vstack(
             rx.script("window._checkAuthOnLoad = true;"),
+            rx.script(src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"),
             rx.box(
                 on_mount=TodoState.check_auth_on_startup,
                 display="none",
@@ -406,9 +416,12 @@ def index() -> rx.Component:
                                         rx.cond(
                                             TodoState.is_emailing,
                                             "Sending...",
-                                            "✉ Email current view",
+                                            "✉ Email screenshot",
                                         ),
-                                        on_click=TodoState.email_current_view,
+                                        on_click=[
+                                            TodoState.begin_email,
+                                            rx.call_script(CAPTURE_JS, callback=TodoState.email_screenshot),
+                                        ],
                                         is_disabled=TodoState.is_emailing | TodoState.loading,
                                         width="100%",
                                         size="1",
@@ -569,6 +582,8 @@ def index() -> rx.Component:
                                         padding_right="40px",
                                         padding_top="32px",
                                         padding_bottom="32px",
+                                        id="board-capture",
+                                        background=BG_APP,
                                     ),
                                     width="100%",
                                     height="100vh",
@@ -595,6 +610,8 @@ def index() -> rx.Component:
                                             padding_right="40px",
                                             padding_top="32px",
                                             padding_bottom="32px",
+                                            id="board-capture",
+                                            background=BG_APP,
                                         ),
                                         type_="auto",
                                         width="100%",
