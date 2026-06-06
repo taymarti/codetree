@@ -270,6 +270,28 @@ def index() -> rx.Component:
                                         color_scheme="gray",
                                         padding="3",
                                     ),
+                                    rx.button(
+                                        rx.cond(
+                                            TodoState.is_syncing,
+                                            "Syncing...",
+                                            "📅 Sync to Calendar",
+                                        ),
+                                        on_click=TodoState.sync_calendar,
+                                        is_disabled=TodoState.is_syncing | TodoState.loading,
+                                        width="100%",
+                                        size="1",
+                                        color_scheme="green",
+                                        padding="3",
+                                    ),
+                                    rx.cond(
+                                        TodoState.sync_status != "",
+                                        rx.text(
+                                            TodoState.sync_status,
+                                            size="1",
+                                            color="#64748b",
+                                        ),
+                                        rx.box(),
+                                    ),
                                     spacing="2",
                                     width="100%",
                                 ),

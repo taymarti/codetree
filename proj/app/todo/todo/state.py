@@ -7,6 +7,27 @@ from todo.auth import get_cached_token, get_user_info, get_auth_url
 GRAPH_API_BASE = "https://graph.microsoft.com/v1.0"
 
 
+def _run_calendar_sync():
+    """Run the calendar sync from uncompleted_tasks.csv. Returns (count, error).
+
+    Blocking I/O — call via ``asyncio.to_thread`` from a background event.
+    """
+    try:
+        import sys
+        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if base_dir not in sys.path:
+            sys.path.insert(0, base_dir)
+        import sync_to_calendar as cal
+
+        token = get_cached_token()
+        if not token:
+            return 0, "No authentication token"
+        count = cal.sync_tasks_to_calendar(token, dry_run=False)
+        return count, None
+    except Exception as e:
+        return 0, str(e)
+
+
 class TodoState(rx.State):
     tasks: list[dict] = []
     lists_with_tasks: dict[str, list[dict]] = {}
@@ -15,6 +36,8 @@ class TodoState(rx.State):
     lists_queried: int = 0
     total_lists_to_query: int = 0
     error: str = ""
+    is_syncing: bool = False
+    sync_status: str = ""
     auth_status: str = ""
     user_id: str = ""
     auth_url: str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?client_id=588272a0-a5a2-409a-b938-3e8f94d13a36&redirect_uri=http%3A%2F%2Flocalhost%3A3001%2Fcallback&response_type=code&scope=Tasks.Read%20Calendars.ReadWrite%20User.Read"
@@ -52,6 +75,22 @@ class TodoState(rx.State):
         else:
             self.selected_groups.append(name)
 
+    @rx.event(background=True)
+    async def sync_calendar(self):
+        """Sync the current uncompleted_tasks.csv to the Outlook calendar."""
+        if self.auth_status != "authenticated":
+            return
+        async with self:
+            self.is_syncing = True
+            self.sync_status = "Syncing to calendar..."
+        import asyncio
+        count, err = await asyncio.to_thread(_run_calendar_sync)
+        async with self:
+            self.is_syncing = False
+            self.sync_status = (
+                f"Sync failed: {err}" if err else f"Calendar synced: {count} event(s)"
+            )
+
     def force_refresh_tasks(self):
         """Clear cache and force refresh from Graph."""
         cache_file = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tasks_by_list.csv")
@@ -85,6 +124,7 @@ class TodoState(rx.State):
         async with self:
             self.loading = True
             self.error = ""
+            was_force = self.is_force_refreshing
 
         try:
             import re
@@ -148,7 +188,19 @@ class TodoState(rx.State):
                     for task in tasks:
                         due = task.get("dueDateTime", {}).get("dateTime", "").split("T")[0] if task.get("dueDateTime") else ""
                         w.writerow([list_name, task.get("title", ""), task.get("status", ""), task.get("importance", ""), due])
-            
+
+            # Export uncompleted tasks (with dates/notes) for the calendar sync.
+            uncompleted_path = os.path.join(base_dir, "uncompleted_tasks.csv")
+            with open(uncompleted_path, 'w', newline='') as f:
+                w = csv.writer(f)
+                w.writerow(['task_name', 'task_notes', 'task_reminder_date_time', 'task_due_date_time', 'list_name', 'task_id'])
+                for list_name, tasks in lists_with_tasks.items():
+                    for task in tasks:
+                        notes = (task.get("body") or {}).get("content", "")
+                        reminder = (task.get("reminderDateTime") or {}).get("dateTime", "")
+                        due_dt = (task.get("dueDateTime") or {}).get("dateTime", "")
+                        w.writerow([task.get("title", ""), notes, reminder, due_dt, list_name, task.get("id", "")])
+
             # Ensure every configured list shows up even if it has no active tasks.
             for ln in list_metadata:
                 lists_with_tasks.setdefault(ln, [])
@@ -161,6 +213,10 @@ class TodoState(rx.State):
                 self.all_groups = all_groups
                 self.loading = False
                 self.is_force_refreshing = False
+
+            # A force refresh also pushes the freshly-exported tasks to the calendar.
+            if was_force:
+                yield TodoState.sync_calendar
         except Exception as e:
             async with self:
                 self.error = str(e)
