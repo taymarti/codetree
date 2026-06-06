@@ -371,18 +371,28 @@ class TodoState(rx.State):
                     w.writerows(rows)
                 print(f"[Lists] Backfilled {filled} missing list id(s) in group_to_list.csv.csv")
 
-            # Build the configured lists + grouping.
+            # Build the configured lists + grouping. Lists that were deleted in
+            # To-Do (a stored id that's no longer in the live delta set) are
+            # dropped entirely. (Only filter when the delta actually returned
+            # lists, so a failed delta query doesn't hide everything.)
+            live_ids = {did for _, did in delta_lists}
             configured_ids = set()
             configured_norms = set()
+            dropped = 0
             for row in rows:
                 lid = (row.get("id") or "").strip()
                 ln = row["displayName"]
+                if lid and live_ids and lid not in live_ids:
+                    dropped += 1
+                    continue  # deleted in To-Do
                 if lid:
                     id_to_name[lid] = ln
                     configured_ids.add(lid)
                 list_metadata[ln] = {"groupName": row["groupName"], "listNo": int(row.get("listNo") or 999)}
                 groups_order[int(row.get("groupNo") or 999)] = row["groupName"]
                 configured_norms.add(_norm_list_name(ln))
+            if dropped:
+                print(f"[Lists] Skipped {dropped} list(s) no longer in To-Do (deleted)")
 
             # Any live list not designated in the config goes into "Unknown".
             unknown_no = 0
