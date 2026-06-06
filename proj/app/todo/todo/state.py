@@ -49,6 +49,41 @@ def _annotate_task(t: dict) -> dict:
     return t
 
 
+# System/smart lists we never fetch tasks for or surface as "Unknown".
+SKIP_LISTS = {"tasks", "flagged emails", "important", "my day", "planned"}
+UNKNOWN_GROUP = "Unknown"
+
+
+def _norm_list_name(name: str) -> str:
+    """Lowercased name with any leading emoji/symbol prefix removed (for matching).
+
+    e.g. "🖥 General Admin [C]" and "General Admin [C]" both -> "general admin [c]".
+    """
+    return re.sub(r"^[^\w]+", "", name or "").strip().lower()
+
+
+def _fetch_lists_via_delta(headers) -> list:
+    """Enumerate ALL To-Do lists via the delta endpoint and return [(name, id)].
+
+    The plain /me/todo/lists endpoint only returns system lists for consumer
+    accounts (a known Graph bug); the delta endpoint returns the full set.
+    """
+    out = []
+    url = f"{GRAPH_API_BASE}/me/todo/lists/delta"
+    for _ in range(50):  # safety bound on pagination
+        r = requests.get(url, headers=headers)
+        if r.status_code != 200:
+            break
+        data = r.json()
+        for lst in data.get("value", []):
+            if lst.get("id") and lst.get("displayName"):
+                out.append((lst["displayName"], lst["id"]))
+        url = data.get("@odata.nextLink")
+        if not url:
+            break
+    return out
+
+
 def _run_calendar_sync():
     """Run the calendar sync from uncompleted_tasks.csv. Returns (count, error).
 
@@ -80,7 +115,7 @@ class TodoState(rx.State):
     error: str = ""
     is_syncing: bool = False
     sync_status: str = ""
-    hide_empty: bool = False
+    hide_empty: bool = True
     transposed: bool = True
     fit_cards: bool = True
     collapsed_lists: list[str] = []
@@ -226,26 +261,82 @@ class TodoState(rx.State):
             token = get_cached_token()
             headers = {"Authorization": f"Bearer {token}"}
 
-            # Source the lists (id -> name) and their grouping from the curated
-            # group_to_list config. The live /me/todo/lists endpoint only returns
-            # system lists for this consumer account (a known Graph bug), so we
-            # rely on the saved list IDs — captured once via a delta query — and
-            # only fall back to the live endpoint if the config is missing.
+            # Source the lists + grouping from the curated group_to_list config.
+            # The live /me/todo/lists endpoint only returns system lists for this
+            # consumer account (a known Graph bug), so the config holds the saved
+            # list IDs. We also delta-enumerate every live list to (a) backfill
+            # missing IDs in the config by matching names ignoring an emoji prefix,
+            # and (b) surface any lists not in the config under an "Unknown" group.
             group_path = os.path.join(base_dir, "group_to_list.csv.csv")
             id_to_name = {}
             list_metadata = {}
             groups_order = {}
+
+            # Read config rows.
+            rows, fieldnames = [], None
             if os.path.exists(group_path):
-                with open(group_path) as f:
-                    for row in csv.DictReader(f):
-                        ln = row['displayName']
-                        id_to_name[row['id']] = ln
-                        list_metadata[ln] = {'groupName': row['groupName'], 'listNo': int(row['listNo'])}
-                        groups_order[int(row['groupNo'])] = row['groupName']
-            else:
+                with open(group_path, newline="") as f:
+                    reader = csv.DictReader(f)
+                    fieldnames = reader.fieldnames
+                    rows = list(reader)
+
+            # Enumerate all live lists via delta (works around the /lists bug).
+            delta_lists = _fetch_lists_via_delta(headers)
+            by_norm = {}
+            for dn, did in delta_lists:
+                by_norm.setdefault(_norm_list_name(dn), []).append(did)
+
+            # Backfill any config rows missing an id, matching on the emoji-stripped
+            # name; write the file back if we filled anything in.
+            filled = 0
+            for row in rows:
+                if not (row.get("id") or "").strip():
+                    cands = by_norm.get(_norm_list_name(row.get("displayName", "")), [])
+                    if len(cands) == 1:
+                        row["id"] = cands[0]
+                        filled += 1
+                    else:
+                        print(f"[Lists] No unique match to backfill id for "
+                              f"{row.get('displayName')!r} (candidates: {len(cands)})")
+            if filled and fieldnames:
+                with open(group_path, "w", newline="") as f:
+                    w = csv.DictWriter(f, fieldnames=fieldnames)
+                    w.writeheader()
+                    w.writerows(rows)
+                print(f"[Lists] Backfilled {filled} missing list id(s) in group_to_list.csv.csv")
+
+            # Build the configured lists + grouping.
+            configured_ids = set()
+            configured_norms = set()
+            for row in rows:
+                lid = (row.get("id") or "").strip()
+                ln = row["displayName"]
+                if lid:
+                    id_to_name[lid] = ln
+                    configured_ids.add(lid)
+                list_metadata[ln] = {"groupName": row["groupName"], "listNo": int(row.get("listNo") or 999)}
+                groups_order[int(row.get("groupNo") or 999)] = row["groupName"]
+                configured_norms.add(_norm_list_name(ln))
+
+            # Any live list not designated in the config goes into "Unknown".
+            unknown_no = 0
+            for dn, did in delta_lists:
+                if did in configured_ids or _norm_list_name(dn) in configured_norms:
+                    continue
+                if dn.strip().lower() in SKIP_LISTS:
+                    continue
+                id_to_name[did] = dn
+                list_metadata[dn] = {"groupName": UNKNOWN_GROUP, "listNo": unknown_no}
+                configured_norms.add(_norm_list_name(dn))
+                unknown_no += 1
+            if unknown_no:
+                groups_order[max(groups_order or {0: ""}) + 1] = UNKNOWN_GROUP
+
+            # Fall back to the live list endpoint only if there's no config at all.
+            if not id_to_name:
                 lists_resp = requests.get(f"{GRAPH_API_BASE}/me/todo/lists", headers=headers)
                 for lst in lists_resp.json().get("value", []):
-                    id_to_name[lst['id']] = lst['displayName']
+                    id_to_name[lst["id"]] = lst["displayName"]
 
             async with self:
                 self.total_lists_to_query = len(id_to_name)
@@ -253,7 +344,7 @@ class TodoState(rx.State):
 
             lists_with_tasks = {}
             all_tasks = []
-            skip = {'tasks', 'flagged emails', 'important', 'my day', 'planned'}
+            skip = SKIP_LISTS
 
             for idx, (list_id, name) in enumerate(id_to_name.items(), 1):
                 if name.lower() not in skip:
@@ -316,6 +407,9 @@ class TodoState(rx.State):
             if was_force:
                 yield TodoState.sync_calendar
         except Exception as e:
+            import traceback
+            print(f"[load_tasks] failed: {e}")
+            traceback.print_exc()
             async with self:
                 self.error = str(e)
                 self.loading = False
