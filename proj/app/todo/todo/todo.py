@@ -63,7 +63,7 @@ def group_section(group_name: str) -> rx.Component:
             # Group header
             rx.heading(
                 group_name,
-                size="5",
+                size="7",
                 weight="bold",
                 color=TEXT,
                 letter_spacing="-0.01em",
@@ -89,7 +89,7 @@ def group_section(group_name: str) -> rx.Component:
         ),
         width="100%",
         padding_y="8px",
-        margin_bottom="20px",
+        margin_bottom="0px",
     )
 
 
@@ -403,17 +403,17 @@ def index() -> rx.Component:
                                             TodoState.selected_groups,
                                             lambda group: rx.vstack(
                                                 group_section(group),
-                                                rx.box(height="48px"),
+                                                rx.box(height="18px"),
                                                 spacing="0",
                                                 width="100%",
                                             ),
                                         ),
                                         spacing="0",
                                         width="100%",
-                                        padding_left="40",
-                                        padding_right="40",
-                                        padding_top="40",
-                                        padding_bottom="40",
+                                        padding_left="44px",
+                                        padding_right="40px",
+                                        padding_top="32px",
+                                        padding_bottom="32px",
                                     ),
                                     type_="auto",
                                     width="100%",
