@@ -93,9 +93,11 @@ class TodoState(rx.State):
 
     def force_refresh_tasks(self):
         """Clear cache and force refresh from Graph."""
-        cache_file = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tasks_by_list.csv")
-        if os.path.exists(cache_file):
-            os.remove(cache_file)
+        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for fname in ("tasks_by_list.csv", "tasks_cache.json"):
+            fpath = os.path.join(base_dir, fname)
+            if os.path.exists(fpath):
+                os.remove(fpath)
         self.is_force_refreshing = True
         self.loading = True
         self.selected_groups = []
@@ -126,7 +128,29 @@ class TodoState(rx.State):
             self.error = ""
             was_force = self.is_force_refreshing
 
+        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        cache_path = os.path.join(base_dir, "tasks_cache.json")
+
+        # Fast path: "Fetch Tasks" restores the last snapshot instantly from the
+        # local cache. "Force Refresh" (was_force) always skips it and re-queries
+        # Graph. Any cache problem falls through to a live fetch.
+        if not was_force and os.path.exists(cache_path):
+            try:
+                import json
+                with open(cache_path) as f:
+                    data = json.load(f)
+                async with self:
+                    self.tasks = data.get("tasks", [])
+                    self.lists_with_tasks = data.get("lists_with_tasks", {})
+                    self.list_metadata = data.get("list_metadata", {})
+                    self.all_groups = data.get("all_groups", [])
+                    self.loading = False
+                return
+            except Exception:
+                pass
+
         try:
+            import json
             import re
             token = get_cached_token()
             headers = {"Authorization": f"Bearer {token}"}
@@ -136,7 +160,6 @@ class TodoState(rx.State):
             # system lists for this consumer account (a known Graph bug), so we
             # rely on the saved list IDs — captured once via a delta query — and
             # only fall back to the live endpoint if the config is missing.
-            base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
             group_path = os.path.join(base_dir, "group_to_list.csv.csv")
             id_to_name = {}
             list_metadata = {}
@@ -205,6 +228,18 @@ class TodoState(rx.State):
             for ln in list_metadata:
                 lists_with_tasks.setdefault(ln, [])
             all_groups = [groups_order[i] for i in sorted(groups_order)]
+
+            # Snapshot the full display state so "Fetch Tasks" can restore it instantly.
+            try:
+                with open(cache_path, 'w') as f:
+                    json.dump({
+                        "tasks": all_tasks,
+                        "lists_with_tasks": lists_with_tasks,
+                        "list_metadata": list_metadata,
+                        "all_groups": all_groups,
+                    }, f)
+            except Exception:
+                pass
 
             async with self:
                 self.tasks = all_tasks

@@ -7,3 +7,5 @@ assets/external/
 .msal_token_cache.bin
 .venv/
 credentials.txt
+# generated task snapshots / exports
+tasks_cache.json
