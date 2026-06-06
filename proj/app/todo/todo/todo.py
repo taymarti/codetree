@@ -206,33 +206,26 @@ def sidebar_item(label: str, group_name: str) -> rx.Component:
 
 
 def sidebar_group_item(group_name: str) -> rx.Component:
-    """Render a checkbox-based sidebar group item for multi-select."""
-    is_checked = TodoState.selected_groups.contains(group_name)
+    """Render a click-to-toggle sidebar group item for multi-select."""
+    is_selected = TodoState.selected_groups.contains(group_name)
 
-    return rx.hstack(
-        rx.checkbox(
-            checked=is_checked,
-            color_scheme="blue",
-            size="1",
-            style={"pointer_events": "none"},
-        ),
+    return rx.box(
         rx.text(
             group_name,
             size="2",
-            weight=rx.cond(is_checked, "medium", "regular"),
-            color=rx.cond(is_checked, TEXT, TEXT_DIM),
-            flex="1",
+            weight=rx.cond(is_selected, "medium", "regular"),
+            color=rx.cond(is_selected, TEXT, TEXT_DIM),
         ),
         on_click=lambda: TodoState.toggle_group(group_name),
-        spacing="3",
         width="100%",
-        padding_x="8px",
-        padding_y="6px",
+        padding_left="9px",
+        padding_right="8px",
+        padding_y="7px",
         border_radius="4px",
-        background=rx.cond(is_checked, BG_SELECTED, "transparent"),
+        border_left=rx.cond(is_selected, f"3px solid {ACCENT}", "3px solid transparent"),
+        background=rx.cond(is_selected, BG_SELECTED, "transparent"),
         _hover={"background": BG_HOVER},
         cursor="pointer",
-        align="center",
     )
 
 
