@@ -3,6 +3,7 @@ import requests
 import csv
 import os
 import re
+import time
 from datetime import datetime
 from todo.auth import get_cached_token, get_user_info
 
@@ -82,6 +83,31 @@ def _fetch_lists_via_delta(headers) -> list:
         if not url:
             break
     return out
+
+
+def _fetch_list_tasks(list_id: str, name: str, headers: dict):
+    """Fetch + annotate active tasks for one list. Returns (name, [tasks]).
+
+    Blocking — meant to run in a thread pool. Retries once on throttling (429).
+    """
+    resp = None
+    try:
+        for _ in range(2):
+            resp = requests.get(
+                f"{GRAPH_API_BASE}/me/todo/lists/{list_id}/tasks",
+                headers=headers,
+                params={"$top": 100, "$expand": "checklistItems"},
+                timeout=30,
+            )
+            if resp.status_code == 429:
+                time.sleep(float(resp.headers.get("Retry-After", 1)) or 1)
+                continue
+            break
+        tasks = resp.json().get("value", []) if resp is not None and resp.status_code == 200 else []
+        active = [_annotate_task(t) for t in tasks if t.get("status") != "completed"]
+        return name, active
+    except Exception:
+        return name, []
 
 
 def _run_calendar_sync():
@@ -414,24 +440,34 @@ class TodoState(rx.State):
                 for lst in lists_resp.json().get("value", []):
                     id_to_name[lst["id"]] = lst["displayName"]
 
-            async with self:
-                self.total_lists_to_query = len(id_to_name)
-                self.lists_queried = 0
-
             lists_with_tasks = {}
             all_tasks = []
-            skip = SKIP_LISTS
+            to_fetch = [(lid, name) for lid, name in id_to_name.items() if name.lower() not in SKIP_LISTS]
 
-            for idx, (list_id, name) in enumerate(id_to_name.items(), 1):
-                if name.lower() not in skip:
-                    tasks_resp = requests.get(f"{GRAPH_API_BASE}/me/todo/lists/{list_id}/tasks", headers=headers, params={"$top": 100, "$expand": "checklistItems"})
-                    tasks = tasks_resp.json().get("value", []) if tasks_resp.status_code == 200 else []
-                    active = [_annotate_task(t) for t in tasks if t.get("status") != "completed"]
+            async with self:
+                self.total_lists_to_query = len(to_fetch)
+                self.lists_queried = 0
+
+            # Fetch every list concurrently in a thread pool so the event loop
+            # stays responsive (and a reload can't wedge on a blocked worker).
+            # Progress is bumped as each query returns.
+            import asyncio
+            from concurrent.futures import ThreadPoolExecutor
+
+            loop = asyncio.get_running_loop()
+            done = 0
+            with ThreadPoolExecutor(max_workers=12) as ex:
+                futures = [
+                    loop.run_in_executor(ex, _fetch_list_tasks, lid, name, headers)
+                    for lid, name in to_fetch
+                ]
+                for fut in asyncio.as_completed(futures):
+                    name, active = await fut
                     lists_with_tasks[name] = active
                     all_tasks.extend(active)
-
-                async with self:
-                    self.lists_queried = idx
+                    done += 1
+                    async with self:
+                        self.lists_queried = done
 
             csv_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tasks_by_list.csv")
             with open(csv_path, 'w', newline='') as f:
