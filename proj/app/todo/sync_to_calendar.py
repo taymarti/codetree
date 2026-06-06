@@ -197,7 +197,7 @@ def find_existing_event(token, task_id, task_name):
             # Look for an exact match on our marker
             for event in events:
                 if EVENT_MARKER in event.get('categories', []):
-                    return event.get('id')
+                    return event
 
         return None
     except Exception:
@@ -210,18 +210,24 @@ def build_event_body(task, start_dt, end_dt, is_all_day, remaining_notes):
     list_name = task.get('list_name', '')
 
     if is_all_day:
-        # Create all-day events as timed events spanning midnight (API doesn't support isAllDay properly)
+        # True all-day event: isAllDay=true with start/end at midnight and end
+        # on the day AFTER the last day (Graph treats end as exclusive).
         event_body = {
             "subject": task_name,
+            "isAllDay": True,
             "start": {
-                "dateTime": start_dt.strftime('%Y-%m-%dT00:00:00'),
+                "dateTime": start_dt.strftime('%Y-%m-%dT00:00:00.0000000'),
                 "timeZone": "Eastern Standard Time"
             },
             "end": {
-                "dateTime": end_dt.strftime('%Y-%m-%dT00:00:00'),
+                "dateTime": end_dt.strftime('%Y-%m-%dT00:00:00.0000000'),
                 "timeZone": "Eastern Standard Time"
             },
-            "categories": [EVENT_MARKER]
+            "categories": [EVENT_MARKER],
+            "body": {
+                "contentType": "text",
+                "content": f"From list: {list_name}" + (f"\n\n{remaining_notes}" if remaining_notes else "")
+            }
         }
     else:
         # Format times without timezone suffix - use timeZone field instead
@@ -230,6 +236,7 @@ def build_event_body(task, start_dt, end_dt, is_all_day, remaining_notes):
 
         event_body = {
             "subject": task_name,
+            "isAllDay": False,
             "start": {
                 "dateTime": start_time_str,
                 "timeZone": "Eastern Standard Time"
@@ -299,7 +306,14 @@ def create_or_update_event(token, task, dry_run=False):
         return True, "DRY RUN", event_body
 
     # Check if event already exists
-    existing_event_id = find_existing_event(token, task.get('task_id'), task_name)
+    existing = find_existing_event(token, task.get('task_id'), task_name)
+    existing_event_id = existing.get('id') if existing else None
+
+    # Graph won't let you PATCH a timed event into an all-day one (or vice
+    # versa) — it's a type change. If the type flipped, delete and recreate.
+    if existing and bool(existing.get('isAllDay')) != bool(is_all_day):
+        requests.delete(f"{GRAPH_API_BASE}/me/events/{existing_event_id}", headers=headers)
+        existing_event_id = None
 
     try:
         if existing_event_id:
@@ -329,9 +343,6 @@ def create_or_update_event(token, task, dry_run=False):
                 try:
                     error_data = response.json()
                     error_msg = error_data.get('error', {}).get('message', 'Unknown error')
-                    # Debug: print full error for the first few failures
-                    if 'House Weekend' in task_name:
-                        print(f"  [DEBUG] Full error response: {error_data}")
                 except:
                     error_msg = response.text[:100]
                 return False, f"HTTP {response.status_code}: {error_msg}", None
