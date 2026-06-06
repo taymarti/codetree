@@ -611,7 +611,6 @@ def index() -> rx.Component:
                                     rx.link(
                                         rx.button("🔐 Sign in with Microsoft", size="2", color_scheme="blue"),
                                         href="https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?client_id=588272a0-a5a2-409a-b938-3e8f94d13a36&redirect_uri=http%3A%2F%2Flocalhost%3A3001%2Fcallback&response_type=code&scope=Tasks.Read%20Calendars.ReadWrite%20User.Read",
-                                        is_external=True,
                                     ),
                                     spacing="4",
                                     align="center",
