@@ -520,7 +520,7 @@ def index() -> rx.Component:
                                 spacing="3",
                                 align="center",
                             ),
-                            rx.spinner(size="3", color="blue"),
+                            rx.spinner(size="3", color="#4cc2ff"),
                             spacing="6",
                             align="center",
                             justify="center",
@@ -624,7 +624,7 @@ def index() -> rx.Component:
                             ),
                             rx.box(
                                 rx.center(
-                                    rx.spinner(size="3", color="blue"),
+                                    rx.spinner(size="3", color="#4cc2ff"),
                                     width="100%",
                                     height="100vh",
                                 ),
