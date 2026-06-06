@@ -4,7 +4,7 @@ import csv
 import os
 import re
 from datetime import datetime
-from todo.auth import get_cached_token, get_user_info, get_auth_url
+from todo.auth import get_cached_token, get_user_info
 
 GRAPH_API_BASE = "https://graph.microsoft.com/v1.0"
 
@@ -86,9 +86,7 @@ class TodoState(rx.State):
     collapsed_lists: list[str] = []
     auth_status: str = ""
     user_id: str = ""
-    auth_url: str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?client_id=588272a0-a5a2-409a-b938-3e8f94d13a36&redirect_uri=http%3A%2F%2Flocalhost%3A3001%2Fcallback&response_type=code&scope=Tasks.Read%20Calendars.ReadWrite%20User.Read"
     selected_groups: list[str] = []
-    list_to_group: dict[str, str] = {}
     list_metadata: dict[str, dict] = {}
     all_groups: list[str] = []
 

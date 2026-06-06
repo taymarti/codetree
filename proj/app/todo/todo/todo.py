@@ -307,22 +307,6 @@ def sidebar_section(title: str, children: list) -> rx.Component:
     )
 
 
-def sidebar_item(label: str, group_name: str) -> rx.Component:
-    """Render a sidebar navigation item."""
-    is_selected = TodoState.current_group == group_name
-
-    return rx.button(
-        label,
-        on_click=lambda: TodoState.select_group(group_name),
-        width="100%",
-        padding="3",
-        variant=rx.cond(is_selected, "solid", "ghost"),
-        color_scheme=rx.cond(is_selected, "blue", "gray"),
-        justify="start",
-        size="1",
-    )
-
-
 def sidebar_group_item(group_name: str) -> rx.Component:
     """Render a click-to-toggle sidebar group item for multi-select."""
     is_selected = TodoState.selected_groups.contains(group_name)
@@ -349,8 +333,6 @@ def sidebar_group_item(group_name: str) -> rx.Component:
 
 def index() -> rx.Component:
     """Main dashboard with sidebar + content."""
-    auth_url = "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?client_id=588272a0-a5a2-409a-b938-3e8f94d13a36&redirect_uri=http%3A%2F%2Flocalhost%3A3001%2Fcallback&response_type=code&scope=Tasks.Read%20Calendars.ReadWrite%20User.Read"
-
     return rx.box(
         rx.vstack(
             rx.script("window._checkAuthOnLoad = true;"),

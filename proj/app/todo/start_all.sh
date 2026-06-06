@@ -1,22 +1,28 @@
 #!/bin/bash
-# Start both the main app and the OAuth server
+# Start the Todo app (frontend :3000 / backend :8000) and the OAuth
+# callback server (:3001). Ctrl+C stops both.
+set -e
+cd "$(dirname "$0")"
 
-echo "Starting OAuth callback server on port 3001..."
-cd /home/taymarti/taymarti/codetree/proj/app/todo
+# Use the project virtualenv if present.
+if [ -d .venv ]; then
+  source .venv/bin/activate
+fi
+
+echo "Starting OAuth callback server on http://localhost:3001 ..."
 python oauth_server.py &
 OAUTH_PID=$!
 
-sleep 2
-
-echo "Starting Todo app on port 3000..."
-reflex run &
+echo "Starting Todo app on http://localhost:3000 ..."
+reflex run --frontend-port 3000 &
 APP_PID=$!
 
-echo "Both servers started:"
-echo "  - Todo app: http://localhost:3000"
-echo "  - OAuth handler: http://localhost:3001/callback"
-echo ""
-echo "Press Ctrl+C to stop both servers"
+# Stop both servers on exit.
+trap "kill $OAUTH_PID $APP_PID 2>/dev/null" EXIT INT TERM
 
-# Wait for both processes
-wait $APP_PID $OAUTH_PID
+echo
+echo "  Todo app:      http://localhost:3000"
+echo "  OAuth handler: http://localhost:3001/callback"
+echo "  (Ctrl+C to stop both)"
+
+wait

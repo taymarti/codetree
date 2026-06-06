@@ -71,16 +71,6 @@ def get_redirect_uri():
     return "http://localhost:3001/callback"
 
 
-def get_auth_url():
-    """Get Microsoft login URL."""
-    app, _ = get_msal_app()
-    url = app.get_authorization_request_url(
-        scopes=GRAPH_SCOPES,
-        redirect_uri=get_redirect_uri(),
-    )
-    return url
-
-
 def get_cached_token():
     """Get token from cache if it exists and is valid."""
     try:
