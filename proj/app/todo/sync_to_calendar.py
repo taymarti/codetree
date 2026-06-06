@@ -303,19 +303,12 @@ def create_or_update_event(token, task, dry_run=False):
 
     try:
         if existing_event_id:
-            # Try PUT (replace) first for all-day events, since PATCH might fail on type changes
-            if is_all_day:
-                response = requests.put(
-                    f"{GRAPH_API_BASE}/me/events/{existing_event_id}",
-                    headers=headers,
-                    json=event_body
-                )
-            else:
-                response = requests.patch(
-                    f"{GRAPH_API_BASE}/me/events/{existing_event_id}",
-                    headers=headers,
-                    json=event_body
-                )
+            # Graph only supports PATCH to update an event (PUT returns 405).
+            response = requests.patch(
+                f"{GRAPH_API_BASE}/me/events/{existing_event_id}",
+                headers=headers,
+                json=event_body
+            )
 
             if response.status_code in [200, 201]:
                 return True, f"Updated (ID: {existing_event_id})", event_body
