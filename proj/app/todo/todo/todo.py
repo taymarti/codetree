@@ -144,6 +144,41 @@ def group_section(group_name: str) -> rx.Component:
     )
 
 
+def group_column(group_name: str) -> rx.Component:
+    """Transposed layout: a group is a vertical column of stacked list cards."""
+    return rx.vstack(
+        rx.heading(
+            group_name,
+            size="7",
+            weight="bold",
+            color=TEXT,
+            letter_spacing="-0.01em",
+            padding_bottom="14px",
+            position="sticky",
+            top="0",
+            background=BG_APP,
+            width="100%",
+            z_index="1",
+        ),
+        rx.vstack(
+            rx.foreach(
+                TodoState.group_lists_map[group_name],
+                list_column,
+            ),
+            spacing="4",
+            width="100%",
+            padding_bottom="8px",
+        ),
+        spacing="0",
+        min_width="360px",
+        max_width="360px",
+        flex_shrink="0",
+        height="100%",
+        overflow_y="auto",
+        align="start",
+    )
+
+
 def list_column(list_name: str) -> rx.Component:
     """Render a single list as a column with independent scrolling."""
     tasks = TodoState.lists_with_tasks[list_name]
@@ -197,7 +232,7 @@ def list_column(list_name: str) -> rx.Component:
                 type_="auto",
                 scrollbars="vertical",
                 width="100%",
-                height="calc(33vh - 140px)",
+                height=rx.cond(TodoState.transposed, "220px", "calc(33vh - 140px)"),
                 flex="none",
             ),
             spacing="0",
@@ -335,6 +370,19 @@ def index() -> rx.Component:
                                         color_scheme="green",
                                         padding="3",
                                     ),
+                                    rx.button(
+                                        rx.cond(
+                                            TodoState.transposed,
+                                            "▤ Rows",
+                                            "▦ Columns",
+                                        ),
+                                        on_click=TodoState.toggle_transpose,
+                                        width="100%",
+                                        size="1",
+                                        variant="soft",
+                                        color_scheme=rx.cond(TodoState.transposed, "blue", "gray"),
+                                        padding="3",
+                                    ),
                                     rx.cond(
                                         TodoState.sync_status != "",
                                         rx.text(
@@ -457,31 +505,57 @@ def index() -> rx.Component:
                         TodoState.auth_status == "authenticated",
                         rx.cond(
                             TodoState.selected_groups != [],
-                            rx.box(
-                                rx.scroll_area(
-                                    rx.vstack(
+                            rx.cond(
+                                TodoState.transposed,
+                                # Transposed: groups as side-by-side columns.
+                                rx.box(
+                                    rx.hstack(
                                         rx.foreach(
                                             TodoState.selected_groups,
-                                            lambda group: rx.vstack(
-                                                group_section(group),
-                                                rx.box(height="18px"),
-                                                spacing="0",
-                                                width="100%",
-                                            ),
+                                            group_column,
                                         ),
-                                        spacing="0",
-                                        width="100%",
+                                        spacing="7",
+                                        align="stretch",
+                                        height="100%",
+                                        width="fit-content",
                                         padding_left="44px",
                                         padding_right="40px",
                                         padding_top="32px",
                                         padding_bottom="32px",
                                     ),
-                                    type_="auto",
                                     width="100%",
+                                    height="100vh",
+                                    overflow_x="auto",
+                                    overflow_y="hidden",
+                                    bg=BG_APP,
                                 ),
-                                width="100%",
-                                min_height="100vh",
-                                bg=BG_APP,
+                                # Default: groups stacked as rows.
+                                rx.box(
+                                    rx.scroll_area(
+                                        rx.vstack(
+                                            rx.foreach(
+                                                TodoState.selected_groups,
+                                                lambda group: rx.vstack(
+                                                    group_section(group),
+                                                    rx.box(height="18px"),
+                                                    spacing="0",
+                                                    width="100%",
+                                                ),
+                                            ),
+                                            spacing="0",
+                                            width="100%",
+                                            padding_left="44px",
+                                            padding_right="40px",
+                                            padding_top="32px",
+                                            padding_bottom="32px",
+                                        ),
+                                        type_="auto",
+                                        width="100%",
+                                    ),
+                                    width="100%",
+                                    min_height="100vh",
+                                    bg=BG_APP,
+                                ),
                             ),
                             rx.box(
                                 rx.vstack(
