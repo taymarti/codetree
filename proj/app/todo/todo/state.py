@@ -105,14 +105,15 @@ def _run_calendar_sync():
         return 0, str(e)
 
 
-def _send_screenshot_email(content_b64: str, recipient: str):
-    """Email a PNG screenshot (base64) of the board via Graph /me/sendMail."""
+def _send_screenshot_email(content_b64: str, recipient: str, mime: str = "image/png"):
+    """Email a screenshot (base64) of the board via Graph /me/sendMail."""
     try:
         token = get_cached_token()
         if not token:
             return False, "No authentication token"
         if not recipient:
             return False, "No recipient address"
+        ext = "jpg" if "jpeg" in mime else "png"
         subject = f"To-Do board — {datetime.now().strftime('%b %d, %Y')}"
         payload = {
             "message": {
@@ -121,8 +122,8 @@ def _send_screenshot_email(content_b64: str, recipient: str):
                 "toRecipients": [{"emailAddress": {"address": recipient}}],
                 "attachments": [{
                     "@odata.type": "#microsoft.graph.fileAttachment",
-                    "name": "todo-board.png",
-                    "contentType": "image/png",
+                    "name": f"todo-board.{ext}",
+                    "contentType": mime,
                     "contentBytes": content_b64,
                 }],
             },
@@ -242,9 +243,10 @@ class TodoState(rx.State):
             return
 
         recipient = self.user_id
-        content_b64 = data_url.split(",", 1)[1]
+        header, content_b64 = data_url.split(",", 1)
+        mime = "image/jpeg" if "jpeg" in header else "image/png"
         import asyncio
-        ok, err = await asyncio.to_thread(_send_screenshot_email, content_b64, recipient)
+        ok, err = await asyncio.to_thread(_send_screenshot_email, content_b64, recipient, mime)
         async with self:
             self.is_emailing = False
             self.email_status = f"Emailed to {recipient}" if ok else f"Email failed: {err}"

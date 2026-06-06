@@ -18,12 +18,47 @@ ACCENT = "#4cc2ff"        # To-Do blue accent
 
 # JS expression: snapshot the board element to a PNG data URL via html2canvas.
 # Resolves to "" if the board isn't on screen. Returned to email_screenshot().
-CAPTURE_JS = (
-    "(typeof html2canvas !== 'undefined' && document.getElementById('board-capture')"
-    " ? html2canvas(document.getElementById('board-capture'),"
-    " {backgroundColor: '#202020', scale: 1.5, useCORS: true})"
-    ".then(c => c.toDataURL('image/png')).catch(e => '') : Promise.resolve(''))"
-)
+CAPTURE_JS = """
+(async () => {
+  if (typeof html2canvas === 'undefined') return '';
+  const el = document.getElementById('board-capture');
+  if (!el) return '';
+  // Temporarily lift height/overflow constraints so the whole board (every
+  // column at full height) is captured, not just the visible viewport.
+  const saved = [];
+  const lift = (n) => {
+    const cs = getComputedStyle(n);
+    if (n === el || ['auto','scroll','hidden'].includes(cs.overflowY)
+        || ['auto','scroll','hidden'].includes(cs.overflowX)) {
+      saved.push([n, n.getAttribute('style')]);
+      n.style.height = 'auto';
+      n.style.maxHeight = 'none';
+      n.style.overflow = 'visible';
+    }
+  };
+  const parent = el.parentElement;
+  if (parent) {
+    saved.push([parent, parent.getAttribute('style')]);
+    parent.style.height = 'auto';
+    parent.style.maxHeight = 'none';
+    parent.style.overflow = 'visible';
+  }
+  lift(el);
+  el.querySelectorAll('*').forEach(lift);
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  let url = '';
+  try {
+    const canvas = await html2canvas(el, {
+      backgroundColor: '#202020', scale: 1.25, useCORS: true,
+      width: el.scrollWidth, height: el.scrollHeight,
+      windowWidth: el.scrollWidth, windowHeight: el.scrollHeight,
+    });
+    url = canvas.toDataURL('image/jpeg', 0.92);
+  } catch (e) { url = ''; }
+  saved.forEach(([n, s]) => { if (s === null) n.removeAttribute('style'); else n.setAttribute('style', s); });
+  return url;
+})()
+"""
 
 
 def _view_toggle(label, active, on_click) -> rx.Component:
