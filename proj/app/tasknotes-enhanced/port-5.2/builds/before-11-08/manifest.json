@@ -1,0 +1,9 @@
+{
+	"id": "tasknotes-enhanced",
+	"name": "TaskNotes Enhanced (Pivot Kanban)",
+	"version": "0.0.1",
+	"minAppVersion": "1.12.2",
+	"description": "Adds a multi-dimensional (hierarchical swimlane x column) Pivot Kanban Bases view that companions the TaskNotes plugin.",
+	"author": "Taylor C. Martin",
+	"isDesktopOnly": false
+}
