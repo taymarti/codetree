@@ -1,0 +1,61 @@
+# Note this expects checkout to already be performed
+name: 'Get changed plugins'
+description: 'Get the list of plugins that have been modified in the current PR or push'
+outputs:
+  packages:
+    description: 'Changed packages'
+    value: ${{ steps.filter.outputs.changes }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Filter paths
+      uses: dorny/paths-filter@v3
+      id: filter
+      with:
+        filters: |
+          plotly-express:
+            - plugins/plotly-express/**
+            - .github/workflows/test-*.yml
+            - sphinx_ext/*
+          matplotlib:
+            - plugins/matplotlib/**
+            - .github/workflows/test-*.yml
+          ui:
+            - plugins/ui/**
+            - .github/workflows/test-*.yml
+            - sphinx_ext/*
+          utilities:
+            - plugins/utilities/**
+            - .github/workflows/test-*.yml
+          packaging:
+            - plugins/packaging/**
+            - .github/workflows/test-*.yml
+          ag-grid:
+            - plugins/ag-grid/**
+            - .github/workflows/test-*.yml
+          theme-pack:
+            - plugins/theme-pack/**
+            - .github/workflows/test-*.yml
+          pivot:
+            - plugins/pivot/**
+            - .github/workflows/test-*.yml
+          python-remote-file-source:
+            - plugins/python-remote-file-source/**
+            - .github/workflows/test-*.yml
+          pivot-builder:
+            - plugins/pivot-builder/**
+            - .github/workflows/test-*.yml
+          auth-keycloak:
+            - plugins/auth-keycloak/**
+            - .github/workflows/test-*.yml
+          table-example:
+            - plugins/table-example/**
+            - .github/workflows/test-*.yml
+          table-middleware-example:
+            - plugins/table-middleware-example/**
+            - .github/workflows/test-*.yml
+          tradingview-lightweight:
+            - plugins/tradingview-lightweight/**
+            - .github/workflows/test-*.yml
+            - sphinx_ext/*

@@ -1,0 +1,6 @@
+deephaven-server
+Sphinx<9.0
+myst-parser
+sphinx-markdown-builder
+sphinx-autodoc-typehints
+typing_extensions;python_version<'3.11'
