@@ -1,0 +1,10 @@
+pre-commit==3.3.3
+build
+pip
+setuptools
+tox
+
+# Plugin builder dependencies
+click
+watchdog
+deephaven-server

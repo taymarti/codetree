@@ -1,0 +1,773 @@
+import clamp from 'lodash.clamp';
+import {
+  getOrThrow,
+  GridRenderer,
+  type BoundedAxisRange,
+  type BoxCoordinates,
+  type Coordinate,
+  type GridColor,
+  type GridModel,
+} from '@deephaven/grid';
+import {
+  IrisGridCellRendererUtils,
+  IrisGridRenderer,
+} from '@deephaven/iris-grid';
+import { TableUtils, type SortDescriptor } from '@deephaven/jsapi-utils';
+import { isNotNullOrUndefined } from '@deephaven/utils';
+import { isPivotColumnHeaderGroup } from './PivotColumnHeaderGroup';
+import { isIrisGridPivotModel } from './IrisGridPivotModel';
+import { getColumnHeaderCoordinates } from './IrisGridPivotMetricCalculator';
+import type { IrisGridPivotRenderState } from './IrisGridPivotTypes';
+import { getKeyColumnGroups } from './PivotUtils';
+
+function getColumnGroupName(
+  model: GridModel,
+  modelColumn: number,
+  depth: number | undefined
+): string | undefined {
+  return model.getColumnHeaderGroup(modelColumn, depth ?? 0)?.name;
+}
+
+export class IrisGridPivotRenderer extends IrisGridRenderer {
+  drawColumnHeaders(
+    context: CanvasRenderingContext2D,
+    state: IrisGridPivotRenderState
+  ): void {
+    super.drawColumnHeaders(context, state);
+
+    // The host Grid holds this renderer in its requestAnimationFrame draw
+    // loop, decoupled from the model state at draw time. During a pivot
+    // config update the proxy can briefly pair this pivot renderer with a
+    // non-pivot inner model for a single frame before the host re-renders
+    // with the base renderer. Skip pivot-only drawing for that frame rather
+    // than throwing; the next render corrects it.
+    if (!isIrisGridPivotModel(state.model)) {
+      return;
+    }
+
+    // Draw column source filters on top of headers
+    this.drawColumnSourceFilters(context, state);
+  }
+
+  drawColumnHeadersAtDepth(
+    context: CanvasRenderingContext2D,
+    state: IrisGridPivotRenderState,
+    range: BoundedAxisRange,
+    bounds: { minX: number; maxX: number },
+    depth: number
+  ): void {
+    const { isFilterBarShown, metrics, model, theme } = state;
+    if (!isIrisGridPivotModel(model)) {
+      // Transient: the host's rAF draw loop can run this pivot renderer
+      // against a non-pivot model for one frame mid pivot-config swap. Fall
+      // back to the base column-header drawing instead of throwing.
+      super.drawColumnHeadersAtDepth(context, state, range, bounds, depth);
+      return;
+    }
+    const { modelColumns } = metrics;
+    const { columnHeaderHeight } = theme;
+    const { columnHeaderMaxDepth } = model;
+    const { minX, maxX } = bounds;
+
+    if (columnHeaderMaxDepth === 0) {
+      return;
+    }
+
+    const startIndex = range[0];
+    const endIndex = range[1];
+
+    context.save();
+    context.translate(
+      0,
+      (columnHeaderMaxDepth - depth - 1) * columnHeaderHeight
+    );
+
+    if (depth === 0) {
+      // Make sure base column header background always goes to the right edge
+      this.drawColumnHeader(context, state, '', minX, maxX);
+
+      // Draw base column headers
+      for (let i = startIndex; i <= endIndex; i += 1) {
+        this.drawColumnHeaderAtIndex(context, state, i, bounds);
+      }
+    }
+
+    // Draw column header group
+    if (depth > 0) {
+      let columnIndex = startIndex;
+
+      while (columnIndex <= endIndex) {
+        const modelColumn = getOrThrow(modelColumns, columnIndex);
+
+        const columnGroupColor = model.colorForColumnHeader(
+          modelColumn,
+          depth,
+          theme
+        );
+
+        const headerGroup = model.getColumnHeaderGroup(modelColumn, depth);
+
+        const isExpandable =
+          isPivotColumnHeaderGroup(headerGroup) && headerGroup.isExpandable;
+        const isExpanded =
+          isPivotColumnHeaderGroup(headerGroup) && headerGroup.isExpanded;
+
+        const groupName = getColumnGroupName(model, modelColumn, depth);
+
+        if (groupName != null && isPivotColumnHeaderGroup(headerGroup)) {
+          const coords = getColumnHeaderCoordinates(state, headerGroup);
+
+          if (coords != null) {
+            const { x1: columnGroupLeft, x2: columnGroupRight } = coords;
+
+            // Advance to the end of the current group, but never move backward
+            // or to a non-finite index. If the column header groups are
+            // momentarily out of sync with the columns array, a group's last
+            // child index can be <= the current column (or undefined when the
+            // group has no children yet). Assigning that directly would make
+            // this loop fail to progress and spin forever (hard page freeze),
+            // since the trailing `columnIndex += 1` could never pass endIndex.
+            const lastChildIndex =
+              headerGroup.childIndexes[headerGroup.childIndexes.length - 1];
+            if (lastChildIndex != null && lastChildIndex > columnIndex) {
+              columnIndex = lastChildIndex;
+            }
+
+            const columnWidth = columnGroupRight - columnGroupLeft;
+
+            // For column sources with filter bars, limit the max text width to the column width minus the filter width
+            let headerRightPadding: number | undefined;
+            if (
+              isPivotColumnHeaderGroup(headerGroup) &&
+              headerGroup.isKeyColumnGroup === true &&
+              theme.columnSourceFilterMinWidth != null
+            ) {
+              if (isFilterBarShown) {
+                headerRightPadding = Math.max(
+                  theme.columnSourceFilterMinWidth,
+                  columnWidth - metrics.columnSourceLabelWidth
+                );
+              } else {
+                const { advancedFilters, quickFilters } = state;
+                const { filterBarCollapsedHeight } = theme;
+                if (advancedFilters.size > 0 || quickFilters.size > 0) {
+                  headerRightPadding = filterBarCollapsedHeight;
+                }
+              }
+            }
+            const sort = TableUtils.getSortForColumn(model.sort, groupName);
+
+            this.drawColumnHeader(
+              context,
+              state,
+              model.textForColumnHeader(modelColumn, depth) ?? '',
+              columnGroupLeft,
+              columnWidth,
+              {
+                backgroundColor: columnGroupColor ?? undefined,
+              },
+              bounds,
+              isExpandable,
+              isExpanded,
+              sort,
+              headerRightPadding
+            );
+          }
+        }
+        columnIndex += 1;
+      }
+    }
+    context.restore();
+  }
+
+  drawColumnHeader(
+    context: CanvasRenderingContext2D,
+    state: IrisGridPivotRenderState,
+    columnText: string,
+    columnX: Coordinate,
+    columnWidth: number,
+    style?: {
+      backgroundColor?: string;
+      textColor?: string;
+      separatorColor?: string;
+    },
+    bounds?: { minX?: number; maxX?: number },
+    isExpandable = false,
+    isExpanded = false,
+    sort: SortDescriptor | null = null,
+    headerRightPadding?: number
+  ): void {
+    if (columnWidth <= 0) {
+      return;
+    }
+
+    const { metrics, theme } = state;
+
+    const {
+      headerHorizontalPadding,
+      columnHeaderHeight,
+      iconSize,
+      headerBackgroundColor,
+      headerColor,
+      headerSeparatorColor,
+      black,
+      white,
+    } = theme;
+    const { fontWidthsLower, fontWidthsUpper, width } = metrics;
+
+    const maxLabelWidth =
+      columnWidth - headerHorizontalPadding * 2 - (headerRightPadding ?? 0);
+
+    const {
+      backgroundColor = headerBackgroundColor,
+      separatorColor = headerSeparatorColor,
+    } = style ?? {};
+
+    let { textColor = headerColor } = style ?? {};
+
+    try {
+      const isDarkBackground =
+        GridRenderer.getCachedColorIsDark(backgroundColor);
+      const isDarkText = GridRenderer.getCachedColorIsDark(textColor);
+      if (isDarkBackground && isDarkText) {
+        textColor = white;
+      } else if (!isDarkBackground && !isDarkText) {
+        textColor = black;
+      }
+    } catch {
+      // Invalid color provided
+      // no-op since we don't use logging in base grid
+    }
+
+    let { minX = 0, maxX = width } = bounds ?? {};
+
+    context.save();
+    context.rect(minX, 0, maxX - minX, columnHeaderHeight);
+    context.clip();
+
+    // Fill background color if specified
+    if (backgroundColor != null) {
+      context.fillStyle = backgroundColor;
+      context.fillRect(columnX, 0, columnWidth, columnHeaderHeight);
+    }
+
+    if (separatorColor != null) {
+      context.strokeStyle = separatorColor;
+      context.beginPath();
+
+      // Don't draw left separator if column touches the left edge
+      if (columnX > 0) {
+        context.moveTo(columnX + 0.5, 0);
+        context.lineTo(columnX + 0.5, columnHeaderHeight);
+      }
+      context.moveTo(columnX + columnWidth + 0.5, 0);
+      context.lineTo(columnX + columnWidth + 0.5, columnHeaderHeight);
+
+      // Bottom Border, should be interior to the header height
+      context.moveTo(columnX, columnHeaderHeight - 0.5);
+      context.lineTo(columnX + columnWidth, columnHeaderHeight - 0.5);
+      context.stroke();
+    }
+
+    context.beginPath();
+    context.rect(columnX, 0, columnWidth, columnHeaderHeight);
+    context.clip();
+    context.fillStyle = textColor;
+
+    const fontWidthLower = fontWidthsLower.get(context.font);
+    const fontWidthUpper = fontWidthsUpper.get(context.font);
+    const renderText = this.textCellRenderer.getCachedTruncatedString(
+      context,
+      columnText,
+      maxLabelWidth,
+      fontWidthLower,
+      fontWidthUpper
+    );
+
+    let x = columnX;
+    const y = columnHeaderHeight * 0.5;
+    minX += headerHorizontalPadding;
+    maxX -= headerHorizontalPadding;
+
+    const treeMarkerPadding = isExpandable ? iconSize : 0;
+    const contentLeft = columnX + headerHorizontalPadding;
+    const contentViewportLeft = clamp(contentLeft, minX, maxX);
+    const contentRight =
+      columnX +
+      columnWidth -
+      headerHorizontalPadding -
+      (headerRightPadding ?? 0);
+
+    const contentViewportRight = clamp(contentRight, minX, maxX);
+
+    const contentViewportWidth = contentViewportRight - contentViewportLeft;
+
+    const textWidth = this.getCachedHeaderWidth(context, renderText);
+    const contentWidth = textWidth + treeMarkerPadding;
+    const isBeyondLeft = contentLeft < minX;
+
+    if (isBeyondLeft) {
+      // Column name would be off the left side of the canvas
+      if (contentWidth < contentViewportWidth) {
+        // Can render the entire text in the visible space. Stick to left
+        x = minX;
+      } else {
+        x = contentRight - contentWidth;
+      }
+    } else {
+      x = contentLeft;
+    }
+    context.textAlign = 'start';
+    context.fillText(renderText, x + treeMarkerPadding, y);
+
+    if (isExpandable) {
+      const treeBox = {
+        x1: 0,
+        y1: 0,
+        x2: iconSize / 2,
+        y2: columnHeaderHeight,
+      };
+
+      this.drawColumnHeaderTreeMarker(
+        context,
+        state,
+        x,
+        columnWidth,
+        0,
+        columnHeaderHeight,
+        treeBox,
+        isExpanded
+      );
+    }
+
+    this.drawColumnSourceSortIndicator(
+      context,
+      state,
+      sort,
+      columnText,
+      columnX,
+      columnWidth,
+      { minX, maxX }
+    );
+
+    context.restore();
+  }
+
+  drawColumnHeaderTreeMarker(
+    context: CanvasRenderingContext2D,
+    state: IrisGridPivotRenderState,
+    columnX: Coordinate,
+    columnWidth: number,
+    headerY: Coordinate,
+    headerHeight: number,
+    treeBox: BoxCoordinates,
+    isExpanded: boolean
+  ): void {
+    const { theme } = state;
+    const { treeMarkerColor } = theme;
+
+    this.drawTreeMarker(
+      context,
+      state,
+      columnX,
+      headerY,
+      treeBox,
+      treeMarkerColor,
+      isExpanded
+    );
+  }
+
+  // eslint-disable-next-line class-methods-use-this
+  drawTreeMarker(
+    context: CanvasRenderingContext2D,
+    state: IrisGridPivotRenderState,
+    columnX: Coordinate,
+    rowY: Coordinate,
+    treeBox: BoxCoordinates,
+    color: GridColor,
+    isExpanded: boolean
+  ): void {
+    IrisGridCellRendererUtils.drawTreeMarker(
+      context,
+      state,
+      columnX,
+      rowY,
+      treeBox,
+      color,
+      isExpanded
+    );
+  }
+
+  drawColumnSourceSortIndicator(
+    context: CanvasRenderingContext2D,
+    state: IrisGridPivotRenderState,
+    sort: SortDescriptor | null,
+    columnText: string,
+    columnX: Coordinate,
+    columnWidth: number,
+    bounds: { minX: number; maxX: number }
+  ): void {
+    const { isFilterBarShown, metrics, theme, quickFilters, advancedFilters } =
+      state;
+    const { gridX, columnHeaderHeight, columnSourceLabelWidth } = metrics;
+
+    const {
+      iconSize: themeIconSize,
+      columnSourceFilterMinWidth,
+      filterBarCollapsedHeight,
+    } = theme;
+
+    const iconSize = Math.round(themeIconSize * 0.75); // The vsTriangle icons are a bit bigger than we want
+
+    if (sort == null) {
+      return;
+    }
+
+    const icon = this.getSortIcon(sort, iconSize);
+
+    if (!icon) {
+      return;
+    }
+
+    if (columnSourceFilterMinWidth == null || columnSourceFilterMinWidth <= 0) {
+      return;
+    }
+
+    const expandedFilterWidth = Math.max(
+      columnWidth - columnSourceLabelWidth,
+      columnSourceFilterMinWidth
+    );
+
+    const collapsedFilterWidth =
+      advancedFilters.size > 0 || quickFilters.size > 0
+        ? filterBarCollapsedHeight
+        : 0;
+
+    // If the text is partially off the screen, put the icon to the right of the text
+    // else put it at the right edge of the column/grid (whichever is smaller)
+
+    const x =
+      gridX +
+      columnX +
+      columnWidth -
+      iconSize -
+      (isFilterBarShown ? expandedFilterWidth : collapsedFilterWidth) -
+      1;
+    const y = (columnHeaderHeight - iconSize) * 0.5;
+
+    context.save();
+
+    context.fillStyle = theme.headerSortBarColor;
+    context.translate(x, y);
+    context.fill(icon);
+
+    context.restore();
+  }
+
+  drawColumnSourceFilters(
+    context: CanvasRenderingContext2D,
+    state: IrisGridPivotRenderState
+  ): void {
+    const { isFilterBarShown, quickFilters, advancedFilters } = state;
+
+    if (isFilterBarShown) {
+      this.drawExpandedColumnSourceFilters(context, state);
+    } else if (
+      (quickFilters != null && quickFilters.size > 0) ||
+      (advancedFilters != null && advancedFilters.size > 0)
+    ) {
+      this.drawCollapsedColumnSourceFilters(context, state);
+    }
+  }
+
+  drawExpandedColumnSourceFilters(
+    context: CanvasRenderingContext2D,
+    state: IrisGridPivotRenderState
+  ): void {
+    const { model, metrics, theme, quickFilters, advancedFilters } = state;
+    const { columnSourceFilterMinWidth } = theme;
+
+    if (columnSourceFilterMinWidth == null || columnSourceFilterMinWidth <= 0) {
+      return;
+    }
+
+    const { columnSourceLabelWidth } = metrics;
+
+    const filterBoxes = getKeyColumnGroups(model)
+      .map(group => {
+        const coords = getColumnHeaderCoordinates(state, group);
+        if (coords == null) {
+          return null;
+        }
+        const { x1, y1, x2, y2 } = coords;
+        // Take all available space minus text width, with a minimum width of columnSourceFilterMinWidth
+        const columnSourceFilterWidth = Math.max(
+          x2 - x1 - columnSourceLabelWidth,
+          columnSourceFilterMinWidth
+        );
+        return {
+          depth: group.depth,
+          x1: x2 - columnSourceFilterWidth,
+          y1,
+          x2,
+          y2,
+        };
+      })
+      .filter(isNotNullOrUndefined);
+
+    if (filterBoxes.length === 0) {
+      return;
+    }
+
+    context.save();
+
+    context.font = theme.filterBarFont;
+    context.textAlign = 'left';
+
+    if (
+      (quickFilters != null && quickFilters.size > 0) ||
+      (advancedFilters != null && advancedFilters.size > 0)
+    ) {
+      // fill style if a filter is set on any column
+      context.fillStyle = theme.filterBarExpandedActiveBackgroundColor;
+    } else {
+      // fill style with no filters set
+      context.fillStyle = theme.filterBarExpandedBackgroundColor;
+    }
+
+    // Draw the background
+    context.fillRect(
+      filterBoxes[0].x1,
+      filterBoxes[filterBoxes.length - 1].y1,
+      filterBoxes[0].x2 - filterBoxes[0].x1,
+      filterBoxes[0].y2 - filterBoxes[filterBoxes.length - 1].y1
+    );
+
+    // Draw the filter input boxes
+    context.strokeStyle = theme.filterBarSeparatorColor;
+    context.beginPath();
+
+    filterBoxes.forEach(({ x1, y1, x2, y2 }) => {
+      const w = x2 - x1;
+      const h = y2 - y1;
+      context.rect(x1 + 0.5, y1 + 0.5, w, h - 2); // 1 for the border, 1 for the casing
+    });
+
+    context.stroke();
+
+    filterBoxes.forEach(({ x1, x2, depth }) => {
+      this.drawExpandedColumnSourceFilter(context, state, depth, x1, x2 - x1);
+    });
+
+    context.restore();
+  }
+
+  drawExpandedColumnSourceFilter(
+    context: CanvasRenderingContext2D,
+    state: IrisGridPivotRenderState,
+    headerDepth: number,
+    inputX: Coordinate,
+    inputWidth: number
+  ): void {
+    if (inputWidth <= 0) {
+      return;
+    }
+    const { metrics, theme, quickFilters, advancedFilters } = state;
+    const {
+      filterBarHeight,
+      filterBarExpandedActiveCellBackgroundColor,
+      filterBarErrorColor,
+      filterBarHorizontalPadding,
+      headerColor,
+    } = theme;
+    const { columnHeaderHeight, gridY } = metrics;
+    // Negative index for column source filters
+    const filterIndex = -headerDepth;
+    const quickFilter = quickFilters.get(filterIndex);
+    const advancedFilter = advancedFilters.get(filterIndex);
+    if (quickFilter == null && advancedFilter == null) {
+      return;
+    }
+
+    let text = null;
+    if (quickFilter != null) {
+      const { text: filterText } = quickFilter;
+      text = filterText;
+      if (text == null || text === '') {
+        text = TableUtils.getFilterText(quickFilter.filter);
+      }
+
+      if (text != null) {
+        const { fontWidthsLower, fontWidthsUpper } = metrics;
+        const fontWidthLower = fontWidthsLower.get(context.font);
+        const fontWidthUpper = fontWidthsUpper.get(context.font);
+
+        const maxLength = inputWidth - filterBarHorizontalPadding * 2;
+        text = this.textCellRenderer.getCachedTruncatedString(
+          context,
+          text,
+          maxLength,
+          fontWidthLower,
+          fontWidthUpper
+        );
+      }
+    }
+
+    const inputY =
+      gridY -
+      filterBarHeight -
+      columnHeaderHeight -
+      columnHeaderHeight * headerDepth;
+
+    const isFilterValid = IrisGridRenderer.isFilterValid(
+      advancedFilter,
+      quickFilter
+    );
+
+    context.save();
+
+    if (isFilterValid && filterBarExpandedActiveCellBackgroundColor != null) {
+      // draw active filter background inside cell
+      context.fillStyle = filterBarExpandedActiveCellBackgroundColor;
+      context.fillRect(
+        inputX + 1, // +1 left border
+        inputY + 1, // +1 top border
+        inputWidth - 1, // -1 right border
+        filterBarHeight - 3 // -3 top, bottom border and bottom casing
+      );
+    } else if (filterBarErrorColor != null) {
+      // draw error box inside cell
+      context.fillStyle = filterBarErrorColor;
+      context.lineWidth = 2;
+      context.strokeStyle = filterBarErrorColor;
+      // Because this is drawn with a strokeRect, we have to add/subtract half the,
+      // linewidth from each side to make interior, in addition to accounting for any borders/casings
+      const rectLeft = inputX + 2; // 1 for strokeRect, 1 for border
+      const rectTop = inputY + 2; // 1 for strokeRect, 1 for border
+      const rectWidth = inputWidth - 3; // for 2 border and 1 for strokeRect
+      const rectHeight = filterBarHeight - 5; // -2 for strokeRect, -3 for top, bottom border and bottom casing
+      context.strokeRect(rectLeft, rectTop, rectWidth, rectHeight);
+    }
+
+    if (text != null && text !== '') {
+      const textX = inputX + filterBarHorizontalPadding;
+      const textY = inputY + filterBarHeight * 0.5 + 1; // + 1 for border
+      context.fillStyle = headerColor;
+      context.fillText(text, textX, textY);
+    }
+
+    context.restore();
+  }
+
+  drawCollapsedColumnSourceFilters(
+    context: CanvasRenderingContext2D,
+    state: IrisGridPivotRenderState
+  ): void {
+    const { metrics, model, theme } = state;
+    const { gridX, gridY, columnHeaderHeight, columnHeaderMaxDepth } = metrics;
+    const { headerSeparatorColor, filterBarCollapsedHeight } = theme;
+
+    if (filterBarCollapsedHeight <= 0) {
+      return;
+    }
+
+    const filterBoxes = getKeyColumnGroups(model)
+      .map(group => {
+        const coords = getColumnHeaderCoordinates(state, group);
+        if (coords == null) {
+          return null;
+        }
+        const { x2, y1, y2 } = coords;
+        return {
+          depth: group.depth,
+          x1: x2 - filterBarCollapsedHeight,
+          y1,
+          x2,
+          y2,
+        };
+      })
+      .filter(isNotNullOrUndefined);
+
+    if (filterBoxes.length === 0) {
+      return;
+    }
+
+    context.save();
+
+    // Draw the background of the collapsed filter bar
+    const { x2 } = filterBoxes[filterBoxes.length - 1];
+    context.fillStyle = headerSeparatorColor;
+    context.fillRect(
+      gridX + x2 - filterBarCollapsedHeight,
+      gridY -
+        columnHeaderHeight * columnHeaderMaxDepth -
+        filterBarCollapsedHeight,
+      filterBarCollapsedHeight,
+      columnHeaderHeight * (columnHeaderMaxDepth - 1)
+    );
+
+    filterBoxes.forEach(({ x2: columnRight, depth }) => {
+      this.drawCollapsedColumnSourceFilter(context, state, depth, columnRight);
+    });
+
+    context.restore();
+  }
+
+  // eslint-disable-next-line class-methods-use-this
+  drawCollapsedColumnSourceFilter(
+    context: CanvasRenderingContext2D,
+    state: IrisGridPivotRenderState,
+    headerDepth: number,
+    columnRight: Coordinate
+  ): void {
+    if (columnRight <= 0) {
+      return;
+    }
+    const { metrics, theme, quickFilters, advancedFilters } = state;
+    const { columnHeaderHeight, gridY } = metrics;
+    // Negative index for column source filters
+    const filterIndex = -headerDepth;
+    const quickFilter = quickFilters.get(filterIndex);
+    const advancedFilter = advancedFilters.get(filterIndex);
+
+    const {
+      filterBarCollapsedHeight,
+      filterBarActiveColor,
+      filterBarActiveBackgroundColor,
+      filterBarErrorColor,
+    } = theme;
+
+    context.save();
+
+    const isFilterValid = IrisGridRenderer.isFilterValid(
+      advancedFilter,
+      quickFilter
+    );
+
+    if (
+      filterBarActiveBackgroundColor != null &&
+      quickFilter == null &&
+      advancedFilter == null
+    ) {
+      context.fillStyle = filterBarActiveBackgroundColor;
+    } else if (filterBarActiveColor != null && isFilterValid) {
+      context.fillStyle = filterBarActiveColor;
+    } else if (filterBarErrorColor != null) {
+      context.fillStyle = filterBarErrorColor;
+    }
+
+    const x = columnRight - filterBarCollapsedHeight + 1;
+    const y =
+      gridY -
+      filterBarCollapsedHeight -
+      columnHeaderHeight -
+      columnHeaderHeight * headerDepth;
+    const rectWidth = filterBarCollapsedHeight - 1;
+    const rectHeight = columnHeaderHeight - 1;
+    context.fillRect(x, y, rectWidth, rectHeight);
+
+    context.restore();
+  }
+}
+
+export default IrisGridPivotRenderer;

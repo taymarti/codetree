@@ -1,0 +1,511 @@
+from deephaven import ui
+from deephaven import empty_table, new_table
+from deephaven.column import int_col, string_col
+from deephaven.table import Table
+import deephaven.plot.express as dx
+
+_t = empty_table(100).update(["x = i", "y = sin(i)"])
+_stocks = dx.data.stocks(ticking=False)
+
+t_alignment = ui.table(
+    _t,
+    format_=[
+        ui.TableFormat(alignment="left"),
+        ui.TableFormat(cols="x", alignment="center"),
+    ],
+)
+
+t_background_color = ui.table(
+    _t,
+    format_=[
+        ui.TableFormat(cols="x", if_="x > 5", background_color="salmon"),
+        ui.TableFormat(cols="y", if_="y < 0", background_color="negative"),
+        ui.TableFormat(cols="y", if_="y > 0", background_color="positive"),
+    ],
+)
+
+t_color = ui.table(
+    _t,
+    format_=[
+        ui.TableFormat(background_color="subdued-content-bg"),
+        ui.TableFormat(
+            cols="x", if_="x > 5", color="lemonchiffon", background_color="salmon"
+        ),
+        ui.TableFormat(cols="y", if_="y < 0", color="negative"),
+        ui.TableFormat(cols="y", if_="y > 0", color="positive"),
+    ],
+)
+
+t_color_column_source = ui.table(
+    _t.update("bg_color = x % 2 == 0 ? `positive` : `negative`"),
+    format_=[
+        ui.TableFormat(cols="x", background_color="bg_color"),
+    ],
+    hidden_columns=["bg_color"],
+)
+
+t_priority = ui.table(
+    _t,
+    format_=[
+        ui.TableFormat(background_color="accent-100"),
+        ui.TableFormat(background_color="accent-200", if_="x > 0"),
+        ui.TableFormat(background_color="accent-300", if_="x > 1"),
+        ui.TableFormat(background_color="accent-400", if_="x > 2"),
+        ui.TableFormat(background_color="accent-500", if_="x > 3"),
+        ui.TableFormat(background_color="accent-600", if_="x > 4"),
+    ],
+)
+
+t_value_format = ui.table(
+    _stocks,
+    format_=[
+        ui.TableFormat(value="0.00"),
+        ui.TableFormat(cols="Timestamp", value="MM/dd/yyyy"),
+        ui.TableFormat(cols=["Price", "Dollars"], value="$0.00"),
+    ],
+)
+
+t_display_names = ui.table(
+    _stocks,
+    column_display_names={"Price": "Price (USD)", "Dollars": "$$$"},
+)
+
+from deephaven import ui
+import deephaven.plot.express as dx
+
+
+@ui.component
+def toggle_table_component():
+    with_format, set_with_format = ui.use_state(True)
+    with_lower, set_with_lower = ui.use_state(False)
+    with_databars, set_with_databars = ui.use_state(True)
+    t = ui.use_memo(
+        lambda: _stocks.update("SymColor=Sym==`FISH` ? `positive` : `salmon`"),
+        [],
+    )
+
+    databar_formats = [
+        ui.TableFormat(cols="Random", mode=ui.TableDatabar(value_placement="hide")),
+        ui.TableFormat(
+            cols="SPet500",
+            mode=ui.TableDatabar(color="info", value_placement="overlap"),
+        ),
+        ui.TableFormat(
+            cols="Size",
+            mode=ui.TableDatabar(
+                max=1000, direction="RTL", color=["notice", "positive"]
+            ),
+        ),
+        ui.TableFormat(
+            cols="Sym",
+            mode=ui.TableDatabar(
+                value_column="Price", color=["magenta-200", "magenta-800"]
+            ),
+        ),
+    ]
+
+    style_formats = [
+        ui.TableFormat(value="0.00%"),
+        ui.TableFormat(cols="Timestamp", value="E, dd MMM yyyy HH:mm:ss z"),
+        ui.TableFormat(cols="Size", color="info", if_="Size < 10"),
+        ui.TableFormat(cols="Size", color="notice", if_="Size > 100"),
+        ui.TableFormat(cols=["Sym", "Exchange"], alignment="center"),
+        ui.TableFormat(
+            cols=["Sym", "Exchange"],
+            background_color="negative",
+            if_="Sym=`CAT`",
+        ),
+        ui.TableFormat(if_="Sym=`DOG`", color="oklab(0.6 -0.3 -0.25)"),
+        ui.TableFormat(cols="Sym", color="SymColor"),
+    ]
+
+    format_rules = []
+    if with_format:
+        format_rules.extend(style_formats)
+    if with_databars:
+        format_rules.extend(databar_formats)
+
+    return [
+        ui.flex(
+            ui.button(
+                f"Turn formatting {'off' if with_format else 'on'}",
+                on_press=lambda _: set_with_format(lambda prev: not prev),
+            ),
+            ui.button(
+                f"Turn databars {'off' if with_databars else 'on'}",
+                on_press=lambda _: set_with_databars(lambda prev: not prev),
+            ),
+            ui.button(
+                "Original case" if with_lower else "Lowercase",
+                on_press=lambda _: set_with_lower(lambda prev: not prev),
+            ),
+            direction="row",
+        ),
+        ui.table(
+            t,
+            hidden_columns=["SymColor"],
+            format_=format_rules if format_rules else None,
+            column_display_names=(
+                {item: item.lower() for item in t.column_names} if with_lower else None
+            ),
+        ),
+    ]
+
+
+toggle_table = toggle_table_component()
+
+aggs = [
+    ui.TableAgg("count", cols=["Sym", "Exchange"]),
+    ui.TableAgg("MAX", ignore_cols="Timestamp"),
+    ui.TableAgg("Min", cols="Random"),
+    ui.TableAgg("FiRsT", ignore_cols=["Sym", "Exchange"]),
+    ui.TableAgg("Last"),
+]
+
+t_bottom_agg = ui.table(
+    _stocks,
+    aggregations=aggs,
+)
+
+t_top_agg = ui.table(
+    _stocks,
+    aggregations=aggs,
+    aggregations_position="top",
+)
+
+t_single_agg = ui.table(
+    _stocks,
+    aggregations=ui.TableAgg("sum"),
+)
+
+
+@ui.component
+def t_selection_component():
+    selection, set_selection = ui.use_state([])
+    selection_str = (
+        ", ".join(
+            [f"{row['Sym']['text']}/{row['Exchange']['text']}" for row in selection]
+        )
+        if len(selection) > 0
+        else "None"
+    )
+    return ui.flex(
+        ui.text(
+            f"Selection: {selection_str}",
+        ),
+        ui.table(
+            _stocks,
+            on_selection_change=lambda d: set_selection(d),
+            always_fetch_columns=["Sym", "Exchange"],
+        ),
+        direction="column",
+    )
+
+
+t_selection = t_selection_component()
+
+
+# Narrow columns only: a truncated cell renders an overflow button that swallows
+# the mouse-down, so clicks in a wide column never reach selection handling.
+_context_menu_source = empty_table(100).update(["Idx = i", "Sym = `S` + (i % 10)"])
+
+
+@ui.component
+def t_context_menu_selection_component(table: Table):
+    selection_table, set_selection_table = ui.use_state(lambda: table.head(0))
+
+    return ui.flex(
+        ui.list_view(selection_table.view(["Sym"])),
+        ui.table(
+            table,
+            context_menu={
+                "title": "Set selection",
+                "action": lambda d: set_selection_table(d["selected_rows"]),
+            },
+        ),
+        direction="column",
+    )
+
+
+t_context_menu_selection = t_context_menu_selection_component(_context_menu_source)
+
+# with_keys makes IrisGrid send a KeyedSelection, which resolves by key value
+# rather than by row position.
+t_context_menu_keyed_selection = t_context_menu_selection_component(
+    _context_menu_source.with_keys("Idx")
+)
+
+
+t_databar_basic = ui.table(
+    _stocks,
+    format_=[
+        ui.TableFormat(cols="Price", mode=ui.TableDatabar(color="positive")),
+    ],
+)
+
+t_databar_multi_cols = ui.table(
+    _stocks,
+    format_=[
+        ui.TableFormat(
+            cols=["Price", "Size"],
+            mode=ui.TableDatabar(color="info", value_placement="beside"),
+        ),
+    ],
+)
+
+t_databar_full_options = ui.table(
+    _stocks,
+    format_=[
+        ui.TableFormat(
+            cols="Random",
+            mode=ui.TableDatabar(
+                min=-2,
+                max=2,
+                axis="middle",
+                direction="LTR",
+                value_placement="beside",
+                color={"positive": "positive", "negative": "negative"},
+                opacity=0.5,
+                markers=[{"value": 1, "color": "info"}],
+            ),
+        ),
+    ],
+)
+
+t_databar_conditional = ui.table(
+    _stocks,
+    format_=[
+        ui.TableFormat(
+            cols="Size",
+            if_="Size > 50",
+            mode=ui.TableDatabar(color="positive", max=1000),
+        ),
+    ],
+)
+
+t_databar_priority = ui.table(
+    _stocks,
+    format_=[
+        ui.TableFormat(
+            cols="Price",
+            mode=ui.TableDatabar(color="info"),
+        ),
+        ui.TableFormat(
+            cols="Price",
+            if_="Index > 10",
+            mode=ui.TableDatabar(color="positive"),
+        ),
+        ui.TableFormat(
+            cols="Price",
+            if_="Index < 5",
+            mode=ui.TableDatabar(color="negative"),
+        ),
+    ],
+)
+
+t_databar_mixed = ui.table(
+    _stocks,
+    format_=[
+        ui.TableFormat(cols="Sym", background_color="lemonchiffon"),
+        ui.TableFormat(cols="Price", mode=ui.TableDatabar(color="info")),
+        ui.TableFormat(cols="Size", if_="Size > 100", color="positive"),
+        ui.TableFormat(cols="Size", mode=ui.TableDatabar(color="salmon", opacity=0.5)),
+    ],
+)
+
+t_databar_gradient = ui.table(
+    _stocks,
+    format_=[
+        ui.TableFormat(
+            cols="Price",
+            mode=ui.TableDatabar(color=["blue-400", "purple-800"]),
+        ),
+        ui.TableFormat(
+            cols="Random",
+            mode=ui.TableDatabar(
+                color={
+                    "positive": ["green-400", "green-800"],
+                    "negative": ["red-400", "red-800"],
+                },
+                axis="middle",
+            ),
+        ),
+    ],
+)
+
+t_databar_text_color = ui.table(
+    _stocks,
+    format_=[
+        ui.TableFormat(
+            cols="Size", color="red", mode=ui.TableDatabar(color="purple-800")
+        ),
+    ],
+)
+
+t_databar_gradient_text_color = ui.table(
+    _stocks,
+    format_=[
+        ui.TableFormat(
+            cols="Size",
+            color="orange",
+            mode=ui.TableDatabar(color=["negative", "positive"]),
+        ),
+    ],
+)
+
+t_databar_pos_neg_text_color = ui.table(
+    _stocks,
+    format_=[
+        ui.TableFormat(cols="Random", color="info", mode=ui.TableDatabar()),
+    ],
+)
+
+_heatmap_t = empty_table(20).update(["x = i", "neg = i - 10"])
+
+t_heatmap_basic = ui.table(
+    _heatmap_t,
+    format_=[
+        ui.TableFormat(cols="x", background_color=ui.TableHeatmap()),
+    ],
+)
+
+t_heatmap_diverging = ui.table(
+    _heatmap_t,
+    format_=[
+        ui.TableFormat(cols="neg", background_color=ui.TableHeatmap(mid=0)),
+    ],
+)
+
+t_heatmap_multistop = ui.table(
+    _heatmap_t,
+    format_=[
+        ui.TableFormat(
+            cols="x",
+            background_color=ui.TableHeatmap(
+                gradient=["blue-600", "cyan-300", "yellow-300", "red-600"]
+            ),
+        ),
+    ],
+)
+
+t_heatmap_positioned_stops = ui.table(
+    _heatmap_t,
+    format_=[
+        ui.TableFormat(
+            cols="x",
+            background_color=ui.TableHeatmap(
+                gradient=[(0, "green-600"), (0.2, "white"), (1, "red-600")]
+            ),
+        ),
+    ],
+)
+
+t_heatmap_text_color = ui.table(
+    _stocks,
+    format_=[
+        ui.TableFormat(cols="Random", color=ui.TableHeatmap(gradient="viridis")),
+    ],
+)
+
+t_heatmap_both = ui.table(
+    _stocks,
+    format_=[
+        ui.TableFormat(
+            cols="Price",
+            color=ui.TableHeatmap(gradient=["white", "black"]),
+            background_color=ui.TableHeatmap(gradient="inferno"),
+        ),
+    ],
+)
+
+t_heatmap_databar_overlay = ui.table(
+    _stocks,
+    format_=[
+        ui.TableFormat(
+            cols="Price",
+            background_color=ui.TableHeatmap(gradient="magma"),
+            mode=ui.TableDatabar(color="white"),
+        ),
+    ],
+)
+
+t_heatmap_databar_mixed = ui.table(
+    _stocks,
+    format_=[
+        ui.TableFormat(
+            cols="Price", background_color=ui.TableHeatmap(gradient="cividis")
+        ),
+        ui.TableFormat(
+            cols="Random",
+            mode=ui.TableDatabar(color="info", axis="middle"),
+        ),
+    ],
+)
+
+_programmatic_sort_data = new_table(
+    [
+        string_col("Name", [f"R{i:02d}" for i in range(1, 21)]),
+        int_col(
+            "SepalLength",
+            [
+                51,
+                -49,
+                64,
+                58,
+                -32,
+                47,
+                53,
+                -41,
+                60,
+                55,
+                -28,
+                62,
+                44,
+                -36,
+                57,
+                50,
+                -22,
+                59,
+                46,
+                -30,
+            ],
+        ),
+    ]
+)
+
+t_programmatic_sort_asc = ui.table(
+    _programmatic_sort_data,
+    sorts=ui.TableSort(column="SepalLength", direction="ASC"),
+)
+
+t_programmatic_sort_abs_desc = ui.table(
+    _programmatic_sort_data,
+    sorts=ui.TableSort(column="SepalLength", direction="DESC", is_abs=True),
+)
+
+from deephaven import agg
+
+_rollup_source = empty_table(100).update(
+    ["Group = (int)(i % 5)", "Subgroup = (int)(i % 3)", "Value = (double)i"]
+)
+_rollup = _rollup_source.rollup(
+    aggs=agg.avg(cols="AvgValue=Value"), by=["Group", "Subgroup"]
+)
+t_rollup = ui.table(_rollup)
+
+t_rollup_format = ui.table(
+    _rollup,
+    format_=[
+        ui.TableFormat(cols="AvgValue", background_color="accent-200"),
+    ],
+)
+
+_tree_source = empty_table(7).update(
+    [
+        "ID = i",
+        "Parent = i == 0 ? NULL_INT : (int)((i - 1) / 2)",
+        "Value = i * 10",
+    ]
+)
+_tree = _tree_source.tree(id_col="ID", parent_col="Parent")
+t_tree = ui.table(_tree)

@@ -1,0 +1,139 @@
+name: End-to-end Tests
+
+on:
+  push:
+    branches:
+      - main
+      - 'release/**'
+  pull_request:
+    branches:
+      - main
+      - 'release/**'
+  schedule:
+    - cron: '0 0 * * *'
+
+jobs:
+  global-conditions:
+    if: github.repository_owner == 'deephaven' || github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Confirm workflow should run
+        run: echo "Global conditions passed"
+  e2e-tests:
+    needs: [global-conditions]
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-e2e-tests-${{ matrix.config }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        config: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && fromJSON('["chromium-1-2", "chromium-2-2"]') || fromJSON('["chromium-1-2", "chromium-2-2", "firefox-1-2", "firefox-2-2", "webkit-1-2", "webkit-2-2"]') }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Extract browser and shard config
+        id: config
+        env:
+          MATRIX_CONFIG: ${{ matrix.config }}
+        run: |
+          IFS='-' read -r browser shard shard_total <<< "$MATRIX_CONFIG"
+          echo "browser=$browser" >> "$GITHUB_OUTPUT"
+          echo "shard=$shard" >> "$GITHUB_OUTPUT"
+          echo "shard_total=$shard_total" >> "$GITHUB_OUTPUT"
+
+      - name: Run tests
+        run: |
+          ./tools/run_docker.sh ./tests/docker-compose.yml e2e-tests \
+            --reporter=blob \
+            --project=${{ steps.config.outputs.browser }} \
+            --shard=${{ steps.config.outputs.shard }}/${{ steps.config.outputs.shard_total }}
+
+      - name: Upload Playwright blob report
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: playwright-report-blob-${{ matrix.config }}
+          path: blob-report/
+          retention-days: 1
+
+      - name: Dump server logs
+        if: failure()
+        run: docker logs deephaven-plugins > /tmp/server-log.txt
+
+      - name: Upload server logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: server-logs-${{ matrix.config }}
+          path: /tmp/server-log.txt
+
+  merge-reports:
+    if: ${{ always() && needs.global-conditions.result == 'success' }}
+    runs-on: ubuntu-24.04
+    needs: [global-conditions, e2e-tests]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Use Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Download blob reports
+        uses: actions/download-artifact@v8
+        with:
+          pattern: playwright-report-blob-*
+
+      - name: Merge into HTML report
+        run: |
+          mkdir -p all-blob-reports
+          for dir in playwright-report-blob-*; do
+            [ -d "$dir" ] || continue
+            zip_file=$(find "$dir" -type f -name '*.zip' | head -n 1)
+            [ -n "$zip_file" ] || continue
+            shard_name=${dir#playwright-report-blob-}
+            cp "$zip_file" "all-blob-reports/${shard_name}.zip"
+          done
+
+          if ! find all-blob-reports -type f -name '*.zip' | grep -q .; then
+            echo "No blob report zip files were found after download."
+            exit 1
+          fi
+
+          npx -y playwright@1.44.1 merge-reports --reporter html,github ./all-blob-reports
+
+      - name: Upload HTML report
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 30
+
+  e2e-test:
+    if: ${{ always() && needs.global-conditions.result == 'success' }}
+    runs-on: ubuntu-24.04
+    needs: [global-conditions, e2e-tests, merge-reports]
+    steps:
+      - name: Fail if any tests failed or cancelled
+        run: exit 1
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+
+  slack-notify:
+    runs-on: ubuntu-24.04
+    needs: [e2e-test]
+    if: failure() && github.ref == 'refs/heads/main' && github.repository_owner == 'deephaven' && github.event_name == 'schedule'
+    steps:
+      - name: Slack Notification
+        uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d # v4.0.0
+        with:
+          webhook: ${{ secrets.SLACK_WEBHOOK_URL_DEV_UI }}
+          webhook-type: webhook-trigger
+          payload: |
+            {
+              "repository": "${{ github.repository }}",
+              "message": "${{ github.workflow }} nightly check failure",
+              "link": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            }

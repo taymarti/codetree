@@ -1,0 +1,38 @@
+{
+  "name": "@deephaven/js-plugin-table-example",
+  "version": "0.2.0",
+  "description": "Deephaven JS Plugin Table Example",
+  "keywords": [
+    "Deephaven",
+    "plugin",
+    "deephaven-js-plugin"
+  ],
+  "author": "Deephaven Data Labs LLC",
+  "license": "Apache-2.0",
+  "main": "dist/index.js",
+  "files": [
+    "dist/index.js"
+  ],
+  "scripts": {
+    "start": "vite build --watch",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@deephaven/components": "^1.30.0",
+    "@deephaven/jsapi-types": "^1.0.0-dev0.39.6"
+  },
+  "devDependencies": {
+    "@deephaven/grid": "^1.29.0",
+    "@deephaven/iris-grid": "^1.30.0",
+    "@deephaven/plugin": "^1.30.0",
+    "@types/react": "^18.0.0",
+    "react": "^18.0.0",
+    "react-dom": "^18.0.0"
+  },
+  "peerDependencies": {
+    "react": "^18.0.0 || ^19.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
