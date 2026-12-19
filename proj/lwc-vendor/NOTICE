@@ -1,0 +1,5 @@
+lwc-vendor
+Copyright 2026 The lwc-vendor authors
+
+The scripts and documentation in this repository are licensed under the Apache License, Version 2.0
+(see LICENSE). The packages in packages/, node_modules/ and acme/ keep their own licenses.

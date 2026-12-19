@@ -1,0 +1,5 @@
+*.tgz binary
+*.whl binary
+# third-party files, kept byte-identical to what their registries published
+vendor/** -text
+*.sh text eol=lf
