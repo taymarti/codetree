@@ -1,0 +1,29 @@
+
+# mypy.lock
+mypy
+gevent
+
+# pytest.lock
+pytest
+pytest-cov
+pytest-xdist
+pytest-asyncio
+
+# isort.lock
+isort[colors, pyproject]
+
+# black.lock
+black
+
+# coverage-py.lock
+coverage[toml]
+
+# dockerfile-parse.lock
+dockerfile
+
+# ipython.lock
+ipython
+
+# setuptools.lock
+setuptools
+wheel

@@ -132,15 +132,30 @@ def task_row(task: dict) -> rx.Component:
                     flex_shrink="0",
                     margin_top="1px",
                 ),
-                rx.html(
-                    task["title_html"],
-                    custom_style={
-                        "flex": "1",
-                        "word-break": "break-word",
-                        "font-size": "13px",
-                        "color": TEXT,
-                        "line-height": "1.45",
-                    },
+                rx.vstack(
+                    rx.html(
+                        task["title_html"],
+                        custom_style={
+                            "word-break": "break-word",
+                            "font-size": "13px",
+                            "color": TEXT,
+                            "line-height": "1.45",
+                        },
+                    ),
+                    rx.cond(
+                        task["next_subtask_display"] != "",
+                        rx.text(
+                            task["next_subtask_display"],
+                            size="1",
+                            color=TEXT_DIM,
+                            white_space="pre-wrap",
+                        ),
+                        rx.fragment(),
+                    ),
+                    spacing="0",
+                    align="start",
+                    width="100%",
+                    flex="1",
                 ),
                 spacing="3",
                 width="100%",
@@ -399,6 +414,18 @@ def index() -> rx.Component:
         rx.vstack(
             rx.script("window._checkAuthOnLoad = true;"),
             rx.script(src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"),
+            # Blend scrollbars into the dark theme — thin, transparent track,
+            # a barely-there thumb that's only slightly more visible on hover.
+            rx.html(
+                "<style>"
+                "::-webkit-scrollbar{width:8px;height:8px;}"
+                "::-webkit-scrollbar-track{background:transparent;}"
+                "::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.06);border-radius:4px;}"
+                "::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,0.16);}"
+                "::-webkit-scrollbar-corner{background:transparent;}"
+                "*{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,0.06) transparent;}"
+                "</style>"
+            ),
             rx.box(
                 on_mount=TodoState.check_auth_on_startup,
                 display="none",
@@ -468,6 +495,29 @@ def index() -> rx.Component:
                                         rx.text(TodoState.email_status, size="1", color=TEXT_DIM),
                                         rx.box(),
                                     ),
+                                    rx.button(
+                                        rx.cond(
+                                            TodoState.is_exporting,
+                                            "Exporting...",
+                                            "🤖 Export for LLM",
+                                        ),
+                                        on_click=TodoState.export_for_llm,
+                                        is_disabled=TodoState.is_exporting | TodoState.loading,
+                                        width="100%",
+                                        size="1",
+                                        color_scheme="orange",
+                                        padding="3",
+                                    ),
+                                    rx.cond(
+                                        TodoState.export_status != "",
+                                        rx.text(
+                                            TodoState.export_status,
+                                            size="1",
+                                            color=TEXT_DIM,
+                                            word_break="break-all",
+                                        ),
+                                        rx.box(),
+                                    ),
                                     _view_toggle(
                                         rx.cond(TodoState.transposed, "▦ Columns", "▤ Rows"),
                                         TodoState.transposed,
@@ -499,6 +549,38 @@ def index() -> rx.Component:
                                         padding="3",
                                     ),
                                     rx.box(),
+                                ),
+                            ],
+                        ),
+                        sidebar_section(
+                            "OneNote",
+                            [
+                                rx.vstack(
+                                    rx.button(
+                                        rx.cond(
+                                            TodoState.is_onenote_exporting,
+                                            "Exporting...",
+                                            "🗒️ Export OneNote",
+                                        ),
+                                        on_click=TodoState.export_onenote_notebook,
+                                        is_disabled=TodoState.is_onenote_exporting | TodoState.loading,
+                                        width="100%",
+                                        size="1",
+                                        color_scheme="teal",
+                                        padding="3",
+                                    ),
+                                    rx.cond(
+                                        TodoState.onenote_export_status != "",
+                                        rx.text(
+                                            TodoState.onenote_export_status,
+                                            size="1",
+                                            color=TEXT_DIM,
+                                            word_break="break-all",
+                                        ),
+                                        rx.box(),
+                                    ),
+                                    spacing="2",
+                                    width="100%",
                                 ),
                             ],
                         ),

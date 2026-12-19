@@ -1,0 +1,10 @@
+sphinx
+sphinx-autoapi
+pydata-sphinx-theme
+sphinx-toolbox
+sphinx-copybutton
+numpydoc
+sphinx-design
+sphinx-jinja
+sphinx-autobuild
+jinja2

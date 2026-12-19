@@ -1,0 +1,14 @@
+dist/
+*.py[cod]
+*.egg-info/
+__pycache__/
+__pycache__
+
+# local / personal files - never publish (codetree is public)
+.env
+.claude/
+.vscode/
+.venv/
+proj/app/todo/*.csv
+proj/app/todo/*.png
+proj/app/tasknotes-enhanced/IMG_*

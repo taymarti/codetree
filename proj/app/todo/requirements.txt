@@ -4,3 +4,8 @@ requests==2.31.0
 pytz==2026.2
 starlette==1.2.0
 uvicorn==0.49.0
+openpyxl==3.1.5
+pillow==12.3.0
+pytesseract==0.3.13
+markdownify==1.2.3
+beautifulsoup4==4.15.0

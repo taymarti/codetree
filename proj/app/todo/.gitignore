@@ -9,6 +9,9 @@ assets/external/
 credentials.txt
 # generated at runtime by the app (regenerated on every fetch)
 tasks_cache.json
-tasks_by_list.csv
 uncompleted_tasks.csv
+uncompleted_tasks.xlsx
 .env
+# grounding_watcher.py's own runtime state/log
+.grounding_watcher_state/
+grounding_watcher.log

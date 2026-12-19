@@ -1,0 +1,3 @@
+xlsxwriter  # pandas.DataFrame.to_excel
+openpyxl  # pandas.DataFrame.to_excel
+jinja2

@@ -15,7 +15,7 @@ from starlette.responses import RedirectResponse, JSONResponse
 from starlette.routing import Route
 from starlette.middleware.cors import CORSMiddleware
 
-from todo.auth import exchange_code_for_token
+from todo.auth import exchange_code_for_token, GRAPH_SCOPES
 
 
 async def oauth_callback(request):
@@ -55,7 +55,17 @@ async def health(request):
 
 async def signin(request):
     """Simple sign-in page that redirects to Microsoft."""
-    auth_url = "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?client_id=588272a0-a5a2-409a-b938-3e8f94d13a36&redirect_uri=http%3A%2F%2Flocalhost%3A3001%2Fcallback&response_type=code&scope=Tasks.Read%20Calendars.ReadWrite%20User.Read%20Mail.Send"
+    # Scope comes from auth.py's single GRAPH_SCOPES list -- this used to be a
+    # second, separately-hardcoded copy here, which silently drifted out of
+    # sync with whatever auth.py actually requests when a scope was added.
+    from urllib.parse import quote
+    scope_param = quote(" ".join(GRAPH_SCOPES))
+    auth_url = (
+        "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize"
+        f"?client_id=588272a0-a5a2-409a-b938-3e8f94d13a36"
+        f"&redirect_uri=http%3A%2F%2Flocalhost%3A3001%2Fcallback"
+        f"&response_type=code&scope={scope_param}"
+    )
     html = f"""<!DOCTYPE html>
 <html>
 <head>

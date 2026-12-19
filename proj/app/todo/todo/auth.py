@@ -5,7 +5,16 @@ from pathlib import Path
 import msal
 import requests
 
-GRAPH_SCOPES = ["Tasks.Read", "Calendars.ReadWrite", "User.Read", "Mail.Send"]
+# Scopes already consented as a group from way back; safe to request silently
+# together as-is.
+CORE_SCOPES = ["Tasks.ReadWrite", "Calendars.ReadWrite", "User.Read", "Mail.Send"]
+# A scope added later needs its own interactive consent before it'll succeed
+# silently -- until that happens, acquire_token_silent(GRAPH_SCOPES, ...) fails
+# outright (MSAL won't partially satisfy a scope list), so get_cached_token()
+# falls back to CORE_SCOPES rather than breaking every existing Graph call in
+# the meantime. The sign-in link still requests the full list, so completing
+# one interactive sign-in after adding a scope here covers everything again.
+GRAPH_SCOPES = CORE_SCOPES + ["Notes.ReadWrite"]
 GRAPH_API_BASE = "https://graph.microsoft.com/v1.0"
 
 # Paths
@@ -81,6 +90,12 @@ def get_cached_token():
             return None
 
         result = app.acquire_token_silent(GRAPH_SCOPES, account=accounts[0])
+        if not result:
+            # A scope in GRAPH_SCOPES hasn't been consented yet (e.g. Notes.Read
+            # was just added) -- fall back so already-granted features keep
+            # working. Whatever calls the not-yet-consented scope will get a
+            # token missing it and should fail with a clear message, not here.
+            result = app.acquire_token_silent(CORE_SCOPES, account=accounts[0])
 
         if result and "access_token" in result:
             save_cache(cache)
