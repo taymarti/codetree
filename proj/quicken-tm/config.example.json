@@ -1,0 +1,24 @@
+{
+  "_readme": "Copy to config.local.json (gitignored) and fill in your own values. See README.md, 'Setting up from a fresh clone'.",
+  "paths": {
+    "statements_dir": "C:\\Users\\YOU\\Documents\\Finance\\Account Statements",
+    "export_dir": "C:\\Users\\YOU\\Documents\\Finance\\Quicken Export",
+    "summary_out": "C:\\Users\\YOU\\Documents\\Finance\\finance-latest.json"
+  },
+  "fixes_csv": "Quicken_Fixes.csv",
+  "accounts": {
+    "Checking XX1234": ["Assets:MyBank:Checking-1234", ["1234"]],
+    "CREDIT CARD XX5678": ["Liabilities:MyBank:Card-5678", ["5678"]],
+    "Rewards Card XX9012": ["Liabilities:OtherBank:Card-9012", ["9012"]],
+    "A Friend": ["Liabilities:Personal:A-Friend", []]
+  },
+  "posted_late": [
+    ["CREDIT CARD XX5678", "2026-06-01", "-10.00", "2026-06-02"]
+  ],
+  "card_payment": {
+    "regex": "Payment To MyBank Card Ending IN (\\d{4})",
+    "payee": "MyBank"
+  },
+  "checking_prefix": "Assets:MyBank:Checking",
+  "default_account": "Assets:MyBank:Checking-1234"
+}

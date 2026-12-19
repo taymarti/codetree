@@ -1,0 +1,6 @@
+beancount>=3.2
+beanquery>=0.2
+fava>=1.30
+pdfplumber>=0.11
+pandas>=2.2
+pyarrow>=17

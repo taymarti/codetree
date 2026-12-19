@@ -1,0 +1,26 @@
+option "title" "Personal Books"
+option "operating_currency" "USD"
+option "name_assets" "Assets"
+option "name_liabilities" "Liabilities"
+option "name_equity" "Equity"
+option "name_income" "Income"
+option "name_expenses" "Expenses"
+
+; Categorization layer: ledger/overrides/*.csv applied by ledger/books_overrides.py
+option "insert_pythonpath" "True"
+plugin "books_overrides"
+
+2026-01-01 custom "fava-option" "default-page" "income_statement/"
+2026-01-01 custom "fava-option" "fiscal-year-end" "12-31"
+
+; History migrated from Quicken (generated; see tools/import_quicken.py)
+include "quicken/accounts.beancount"
+include "quicken/transactions.beancount"
+include "quicken/fixes.beancount"
+include "quicken/statements.beancount"
+
+; Quicken activity from 2026-10-17 on, refreshed nightly (see tools/sync_quicken.py)
+include "quicken/sync.beancount"
+
+; New activity from 2026-10-17 on
+include "2026.beancount"

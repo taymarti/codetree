@@ -1,0 +1,28 @@
+# The Deephaven server behind the Books app, run natively: no Docker.
+#
+# Java 17 and Python 3.12 come from conda-forge, the Deephaven packages from PyPI, all into
+# deephaven\.pixi\envs\default (no admin rights, nothing installed system-wide).
+#
+#   cd deephaven; pixi install          # first time, or after changing this file
+#   pixi run server                     # foreground, Ctrl+C to stop (normally the "Books Deephaven" task runs it)
+#
+# Versions match the Docker image this replaced (ghcr.io/deephaven/server:42.6) and
+# deephaven-compare/server/requirements-server.txt.
+[workspace]
+name = "books-deephaven"
+channels = ["conda-forge"]
+platforms = ["win-64"]
+
+[dependencies]
+openjdk = "17.*"   # a full JDK: Deephaven compiles query formulas at runtime
+python = "3.12.*"
+
+[pypi-dependencies]
+deephaven-server = "==42.6.*"
+deephaven-plugin-ui = "==0.42.2"               # finance.py's deephaven.ui dashboard
+deephaven-plugin-plotly-express = "==0.20.1"   # finance.py's charts
+pydeephaven = "==42.6.*"                       # tools/serve_deephaven.py's health check opens a real session
+bitstring = "<5"                               # pydeephaven 42.6 calls BitArray(1024), which bitstring 5 rejects
+
+[tasks]
+server = "python run_server.py"

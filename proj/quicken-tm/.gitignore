@@ -1,0 +1,32 @@
+# Environments and build output
+.venv/
+__pycache__/
+deephaven/.pixi/
+web/node_modules/
+web/dist/
+*.tsbuildinfo
+
+# Personal financial data: never commit (codetree is public)
+config.local.json
+ledger/quicken/
+ledger/20[0-9][0-9].beancount
+ledger/overrides/*.csv
+deephaven/data/
+*.qif
+*.QIF
+*.qdf
+*.ofx
+*.qfx
+*.pdf
+
+# Logs, run state, backups
+*.log
+*.log.[0-9]
+deephaven/server.log*
+automation/logs/
+automation/books_state.json
+*.bak-*
+_backup/
+
+# Local editor/agent settings
+.claude/
