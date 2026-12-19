@@ -20,3 +20,11 @@ Things to settle before building:
 - TaskNotes' "move archived tasks" option moves notes too. The organizer has to skip archived tasks (or the archive folder), or the two will move notes back and forth.
 - Task identification is by tag here, so moving notes doesn't change which notes TaskNotes counts as tasks. That would need a rethink if it were ever switched to folder-based identification.
 - Moving existing notes into the new structure: a one-off "re-file everything" command with a dry-run preview first.
+
+## TaskNotes 5.2 port: open items (2026-12-19)
+
+The 5.2 fixes from the laptop working copy (`port-5.2/`) are now in `src/` and `styles.css`. They were tested in an isolated Obsidian (1.13.7, TaskNotes 5.2.0) on a copy of the vault and checked against `port-5.2/builds/after-12-12`: identical measured card and header styles at every A−/A+ step, no console errors.
+
+- **Dropping a card onto another card doesn't move it.** A real mouse drag into a cell's empty space re-files the task, and so does a drop on a row or column header. Released over a card already in the target cell, nothing is written. `after-12-12` does the same, so the port didn't cause it. The stock 5.2 card wrapper probably handles the drop itself (its card-to-card reorder) before the event reaches the pivot cell's handler. Fix idea: in `attachDropTarget`, listen for `dragover`/`drop` in the capture phase while `dragState.current` is set, or stop the stock card's drop handler for pivot cards.
+- **Synthetic drag events can't reproduce the 5.2 drop block.** The capture-phase listener that forced `dropEffect = "none"` (now disabled through `registerBoardListeners`) only bites on a real browser drag. A test made of `new DragEvent(...)` calls passes on the old build too. Test drags with real mouse input (Playwright `mouse.down/move/up`) on a card that `elementFromPoint` shows is under the pointer: cards below a cell's own scroll edge are clipped and can't be grabbed.
+- Not carried over from the laptop copy: its `tools/` (Playwright/CDP scripts for an isolated Obsidian on a scratch vault) and `deploy.mjs` (refuses to deploy while Obsidian is running). This project still deploys through `.copy-files.local` in `esbuild.config.mjs`, which has no such guard.

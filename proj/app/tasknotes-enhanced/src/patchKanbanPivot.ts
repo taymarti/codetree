@@ -154,8 +154,53 @@ export function patchKanbanInstanceForPivot(instance: KanbanViewInstance): () =>
 			};
 		},
 
+		// --- TaskNotes 5.2 compatibility ------------------------------------
+		// The stock Kanban view grew a few board-level features in 5.2 that
+		// fight the pivot. Each of these is harmless on the 5.0 beta, which
+		// either lacks the method or has a no-op version of it.
+
+		// 5.2 adds a column navigator above the board. The pivot has its own
+		// headers, so drop the navigator (updateColumnNavigator then no-ops).
+		setupContainer(next: (...args: unknown[]) => unknown) {
+			return function (this: KanbanViewInstance, ...args: unknown[]) {
+				const result = next.apply(this, args);
+				this.columnNav?.remove();
+				this.columnNav = null;
+				this.columnSelect = null;
+				this.previousColumn = null;
+				this.nextColumn = null;
+				return result;
+			};
+		},
+
+		// 5.2 adds capture-phase dragover listeners on the board that force
+		// dropEffect "none" outside stock columns (blocking drops on pivot row
+		// and column headers) and draw stock drop markers in pivot cells. The
+		// beta's version was a no-op; keep it one.
+		registerBoardListeners() {
+			return function () {};
+		},
+
+		// On every render and resize, 5.2 sets each
+		// .kanban-view__column-header-cell to a single column width, which
+		// breaks the pivot's headers that span several columns.
+		updateBoardLayout() {
+			return function () {};
+		},
+		updateColumnNavigator() {
+			return function () {};
+		},
+		// ---------------------------------------------------------------------
+
 		render(next: (...args: unknown[]) => unknown) {
 			return async function (this: KanbanViewInstance, ...args: unknown[]) {
+				// 5.2 defers renders while a card or column is being dragged
+				// (pendingRender, replayed on dragend). Leave that to the stock
+				// render: rebuilding the pivot mid-drag would detach the
+				// dragged card, and dragend would never clean up after it.
+				if (this.draggedTaskPath || this.structureDragActive || this.touchDragActive) {
+					return next.apply(this, args);
+				}
 				// Let TaskNotes fully resolve the Bases query (recurring
 				// instances, subtasks, search filter, ...) and build its own
 				// flat grid — wasted DOM work, but detached-cheap, and it's
@@ -179,6 +224,10 @@ export function patchKanbanInstanceForPivot(instance: KanbanViewInstance): () =>
 					tasks,
 					boardEl,
 					(task, srcRow, srcCol, tgtRow, tgtCol) => {
+						// 5.2: tells dragend the drop landed, so it doesn't play
+						// the "card returned" animation or restore the
+						// pre-drag scroll position.
+						this.taskDropAccepted = true;
 						void applyPivotDrop(this, task, srcRow, srcCol, tgtRow, tgtCol);
 					},
 					(axis, propertyId, newOrder) => savePivotColumnOrder(this, axis, propertyId, newOrder),

@@ -157,6 +157,7 @@ export default class TaskNotesEnhancedPlugin extends Plugin {
 
 		this.app.workspace.onLayoutReady(() => {
 			this.registerPivotView();
+			this.rebuildUnknownPivotLeaves();
 			// Once at startup too, after the metadata index has settled.
 			this.registerInterval(window.setTimeout(() => void this.autoCleanup(), 30_000));
 			// After layout-ready, so the metadata index startup fires isn't
@@ -333,6 +334,22 @@ export default class TaskNotesEnhancedPlugin extends Plugin {
 			patchKanbanInstanceForPivot(instance as any);
 			return instance;
 		};
+	}
+
+	/**
+	 * A base restored at startup can render before the pivot view type is
+	 * registered (that waits for layout-ready, after TaskNotes), and then shows
+	 * "Unknown view type: tasknotesPivot" until reopened. Rebuild those leaves
+	 * once the type exists.
+	 */
+	private rebuildUnknownPivotLeaves(): void {
+		this.app.workspace.iterateAllLeaves((leaf) => {
+			const view = leaf.view;
+			if (view?.getViewType?.() !== "bases") return;
+			if (!(view.containerEl?.textContent ?? "").includes(`Unknown view type: ${PIVOT_VIEW_TYPE}`)) return;
+			const rebuild = (leaf as unknown as { rebuildView?: () => unknown }).rebuildView;
+			if (typeof rebuild === "function") void rebuild.call(leaf);
+		});
 	}
 
 	private registerPivotView(): void {

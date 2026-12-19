@@ -89,6 +89,16 @@ export interface KanbanViewInstance {
 	queryController?: unknown;
 	basesController?: unknown;
 	boardEl: HTMLElement | null;
+	// TaskNotes 5.2 stock Kanban state the pivot reads or resets (absent on
+	// the 5.0 beta). See the 5.2 compatibility patches in patchKanbanPivot.ts.
+	columnNav?: HTMLElement | null;
+	columnSelect?: HTMLElement | null;
+	previousColumn?: HTMLElement | null;
+	nextColumn?: HTMLElement | null;
+	draggedTaskPath?: string | null;
+	structureDragActive?: boolean;
+	touchDragActive?: boolean;
+	taskDropAccepted?: boolean;
 	currentVisibleTaskPaths: Set<string>;
 	// Populated as a side effect of TaskNotes' own (wasted, discarded) flat
 	// render pass with the same Bases-enriched TaskInfo objects native card

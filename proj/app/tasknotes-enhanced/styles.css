@@ -5,9 +5,29 @@
  * so the pivot board looks and behaves like the real Kanban board.
  */
 
+/* The board is a column: the controls bar on top, then .pivot-scroll, the
+   only thing that scrolls. Cells therefore scroll inside the pane below the
+   bar (not under it), and the frozen header band and row index stick to the
+   pane's own edges. */
 .pivot-board.kanban-view__board--swimlanes {
-	display: block;
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 0;
+	overflow: hidden;
 	width: 100%;
+}
+
+.pivot-scroll {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: auto;
+	position: relative;
+	overscroll-behavior: contain;
+}
+
+.pivot-scroll__anchor {
+	height: 0;
 }
 
 .pivot-quickfilter-bar {
@@ -48,12 +68,9 @@
 	margin-bottom: 4px;
 	border: 1px solid var(--tn-border-color, var(--background-modifier-border));
 	border-radius: var(--tn-radius-sm, 4px);
-	/* Frozen at the top-left of the board, over everything else that freezes
-	   (stack headings, header bands, row labels all sit below it), so it's
-	   opaque: the board scrolls underneath. */
-	position: sticky;
-	top: 0;
-	left: 0;
+	/* Above the scroll pane rather than frozen over it: nothing scrolls under it. */
+	flex: none;
+	position: relative;
 	z-index: 200;
 	background: var(--tn-bg-secondary, var(--background-secondary));
 }
@@ -169,8 +186,10 @@
 	min-width: 0;
 }
 
+/* Column headers read left to right like 5.2's Kanban headers (they used to
+   be centred over their span). */
 .pivot-node__header--center .pivot-node__main {
-	justify-content: center;
+	justify-content: flex-start;
 }
 
 /* One stacked table, headed by its outer column value. The section is as wide
@@ -253,16 +272,78 @@
 	border-radius: var(--tn-radius-sm, 4px);
 }
 
-/* Card titles styled like the column titles above them (the weight of
-   .kanban-view__column-title, and its size less 1px so a card title doesn't
-   read as a coordinate) rather than TaskNotes' larger card title (15px at a
-   16px base in 5.0). Specific enough to outrank its rule for compact cards
-   inside a Kanban card wrapper, which sets the large size back. Pivot boards
-   only; on a phone TaskNotes' own mobile sizing still applies. */
+/* Card titles: TaskNotes 5.2's own Kanban card title (14px, regular weight),
+   as on kanban-default.base, in every card layout. */
+.tasknotes-plugin .pivot-board .kanban-view__card-wrapper > .task-card {
+	--pivot-card-text: var(--tn-type-md, 14px);
+	/* Status icon in proportion to the card text, at the stock Kanban ratio
+	   (an 18px icon beside 14px text), in every card layout; A-/A+ scale both.
+	   Compact cards otherwise pin it at 14px beside smaller text, and the
+	   title's indent (--tn-task-lead) follows the icon size. */
+	--tn-status-glyph: calc(var(--pivot-card-text) * 1.29) !important;
+	/* The icon's box: 24px at 14px text, as stock's 24px target. */
+	--tn-compact-status-size: calc(var(--pivot-card-text) * 1.72) !important;
+	--tn-compact-title-size: var(--pivot-card-text) !important;
+	/* Card details at stock's 12px beside 14px text. */
+	--tn-kanban-compact-metadata-size: calc(var(--pivot-card-text) * 0.86) !important;
+}
+
+/* The glyph inside that box: compact cards otherwise fill the whole box. */
+body .tasknotes-plugin .pivot-board .kanban-view__card-wrapper > .task-card .task-card__status-dot--icon svg {
+	width: var(--tn-status-glyph);
+	height: var(--tn-status-glyph);
+}
+
+/* Icons and the menu stay on the first line, as on stock cards, instead of
+   centring on a card whose title wraps. */
+body .tasknotes-plugin .pivot-board .kanban-view__card-wrapper > .task-card > .task-card__main-row > :is(.task-card__status-dot, .task-card__priority-dot, .task-card__context-menu) {
+	align-self: start;
+}
+
 .tasknotes-plugin .pivot-board .kanban-view__card-wrapper .task-card .task-card__title {
-	font-size: calc(var(--tn-font-size-md) - 1px);
-	font-weight: var(--tn-font-weight-semibold);
-	line-height: 1.3;
+	font-size: var(--pivot-card-text);
+	font-weight: var(--tn-font-weight-normal, 400);
+	line-height: 1.4;
+}
+
+/* Wrap card titles between words ("Laundering", not "Launderin / g"); a word
+   longer than the whole line still breaks. */
+.tasknotes-plugin .pivot-board .task-card__title,
+.tasknotes-plugin .pivot-board .task-card__title-text {
+	overflow-wrap: break-word;
+	word-break: normal;
+}
+
+/* Column look as on kanban-default.base: lanes on the secondary background,
+   tinted 5% with their status/priority colour (the --status-colored classes,
+   set per column in pivotGrid), headers the same, title left with its
+   "(count)" on the right. */
+.tasknotes-plugin .pivot-grid .kanban-view__swimlane-column:not(.kanban-view__swimlane-column--status-colored),
+.tasknotes-plugin .pivot-grid .pivot-grid__col-header:not(.kanban-view__column-header-cell--status-colored),
+.tasknotes-plugin .pivot-grid .pivot-grid__corner,
+.tasknotes-plugin .pivot-grid .pivot-grid__row-header {
+	background: var(--background-secondary);
+}
+
+.tasknotes-plugin .pivot-grid .pivot-grid__col-header {
+	padding: var(--tn-space-1, 4px) var(--tn-space-2, 8px);
+	display: flex;
+	align-items: center;
+}
+
+.tasknotes-plugin .pivot-grid__col-header .kanban-view__column-title {
+	font-size: var(--tn-type-sm, 13px);
+	font-weight: var(--tn-font-weight-medium, 500);
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.tasknotes-plugin .pivot-grid__col-header .kanban-view__column-count {
+	color: var(--text-muted);
+	font-size: var(--tn-type-sm, 13px);
+	visibility: visible;
 }
 
 /* Lines: a single solid 1px hairline between any two cells, and nothing
@@ -348,7 +429,7 @@
 	height: 28px;
 }
 
-.tasknotes-plugin .pivot-grid--fit .task-card__metadata {
+body .tasknotes-plugin .pivot-grid--fit .kanban-view__card-wrapper > .task-card .task-card__metadata {
 	gap: 4px 8px;
 }
 
@@ -539,10 +620,10 @@
 	width: 100%;
 }
 
-/* Column headers (including spanning parent levels): centered over their span. */
+/* Column headers (including spanning parent levels): left-aligned, as stock. */
 .pivot-node__header--center {
-	justify-content: center;
-	text-align: center;
+	justify-content: flex-start;
+	text-align: left;
 }
 
 .pivot-node__toggle {
@@ -1119,6 +1200,52 @@ body:not(.is-phone) .pivot-checklist-modal {
 	display: inline;
 }
 
+/* TaskNotes 5.2 lays the title out as a subgrid (text in column 2, icons in
+   column 3) with far more specific selectors, which overrode the two rules
+   above: the icons took a fixed column beside the text and squeezed it to a
+   word or two per line ("Launderin / g"). Pin the inline layout back, with
+   the title between the status icon (column 1) and the priority dot and menu
+   (columns 4 and 5), level with the status icon. */
+body .tasknotes-plugin .pivot-board .kanban-view__card-wrapper > .task-card:not(.task-card--layout-inline) > .task-card__main-row .task-card__title {
+	display: block !important;
+	grid-column: 2 / 5 !important;
+	min-width: 0;
+	padding-top: max(0px, calc((var(--tn-board-control-size, 24px) - var(--pivot-card-text) * 1.4) / 2));
+}
+
+/* Compact cards keep the priority dot on the first line, in column 4, at
+   every card width (narrow 5.2 cards drop it to the left of the details,
+   which after a wrapped title is far below the status icon). */
+body .tasknotes-plugin .pivot-board .kanban-view__card-wrapper > .task-card.task-card--layout-compact > .task-card__main-row .task-card__title {
+	grid-column: 2 / 4 !important;
+	grid-row: 1 !important;
+}
+
+body .tasknotes-plugin .pivot-board .kanban-view__card-wrapper > .task-card.task-card--layout-compact > .task-card__main-row > .task-card__priority-dot {
+	grid-column: 4 !important;
+	grid-row: 1 !important;
+}
+
+body .tasknotes-plugin .pivot-board .kanban-view__card-wrapper > .task-card:not(.task-card--layout-inline) > .task-card__main-row .task-card__title > .task-card__title-text {
+	display: inline !important;
+	margin: 0 !important;
+}
+
+body .tasknotes-plugin .pivot-board .kanban-view__card-wrapper > .task-card:not(.task-card--layout-inline) > .task-card__main-row .task-card__title > .task-card__badges {
+	grid-column: auto !important;
+	grid-row: auto !important;
+	justify-self: auto !important;
+	overflow: visible !important;
+}
+
+/* Card padding as on 5.2's default Kanban cards (kanban-default): compact
+   cards otherwise get half of it, which leaves the status icon nearly touching
+   the priority colour bar on the card's left edge. */
+body .tasknotes-plugin .pivot-board .kanban-view__card-wrapper > .task-card.task-card--layout-compact {
+	padding: var(--tn-space-1, 4px) var(--tn-space-2, 8px);
+	border-radius: var(--tn-radius-lg, 8px);
+}
+
 .pivot-board .task-card__title > .task-card__badges {
 	display: inline-flex !important;
 	flex: none !important;
@@ -1147,7 +1274,7 @@ body:not(.is-phone) .pivot-checklist-modal {
 	max-height: none;
 	margin: 0;
 	border-radius: 0;
-	overflow: auto;
+	overflow: hidden;
 	background: var(--background-primary);
 	padding-top: env(safe-area-inset-top, 0px);
 	padding-bottom: env(safe-area-inset-bottom, 0px);

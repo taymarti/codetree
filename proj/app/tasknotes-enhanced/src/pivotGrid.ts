@@ -329,7 +329,9 @@ function boardState(instance: KanbanViewInstance): BoardState {
 	const key = (instance.queryController ?? instance.basesController ?? instance) as object;
 	let state = BOARD_STATES.get(key);
 	if (!state) {
-		state = { controlsOpen: false, moveMode: false, fullScreen: false, realFullScreen: false };
+		// Controls start open on desktop and folded on phones, where the
+		// options bar takes up most of the screen.
+		state = { controlsOpen: !Platform.isPhone, moveMode: false, fullScreen: false, realFullScreen: false };
 		BOARD_STATES.set(key, state);
 	}
 	return state;
@@ -629,8 +631,9 @@ function renderTopBar(
 	// wanted, and Bases' own view menu above the board does the same job.
 	if (!instance.__pivotTouch) renderViewGroup(instance, bar);
 	if (instance.__pivotTouch) renderMoveToggle(instance, bar, dragState, rerender);
-	if (instance.__pivotPhone) {
-		// Open until "Hide controls": switching an option rebuilds the view,
+	{
+		// "Hide controls" folds everything after the quick filters, on every
+		// platform. Open until clicked: switching an option rebuilds the view,
 		// which mustn't fold them away mid-way through setting several.
 		const state = boardState(instance);
 		const open = state.controlsOpen;
@@ -708,8 +711,6 @@ function renderTopBar(
 	renderFullScreenButton(instance, bar, rerender);
 	renderReloadButton(instance, bar);
 
-	// On a phone the quick filters stay outside the fold, rendered above.
-	if (!instance.__pivotPhone) renderQuickFilterGroup(instance, bar, onToggleQuickFilter);
 	renderOptionToggleGroup(instance, bar);
 	// Last, because this group grows and shrinks as values are hidden — the
 	// controls above it keep their positions instead of shifting around.
@@ -1666,6 +1667,21 @@ function nodeColor(instance: KanbanViewInstance, propertyId: string, value: stri
 	return null;
 }
 
+/**
+ * TaskNotes 5.2 tints a Kanban column and its header with the column's status
+ * colour. The pivot does the same for each column, with the colour of the
+ * outermost coordinate on its path that has one (status or priority).
+ */
+function tintByPath(instance: KanbanViewInstance, el: HTMLElement, path: PathSegment[], cls: string): void {
+	for (const segment of path) {
+		const color = segment?.propertyId ? nodeColor(instance, segment.propertyId, segment.value) : null;
+		if (!color) continue;
+		el.addClass(cls);
+		el.style.setProperty("--tn-kanban-status-color", color);
+		return;
+	}
+}
+
 function renderTaskCard(instance: KanbanViewInstance, task: TaskInfo): HTMLElement | null {
 	if (!instance.createRenderedTaskWrapper) return null;
 	// The real wrapper TaskNotes builds — full ".kanban-view__card-wrapper"
@@ -2059,6 +2075,12 @@ export function renderPivotGrid(
 	onToggleLevel: LevelToggleHandler,
 	onReorderLevel: LevelReorderHandler
 ): void {
+	// The cells scroll in their own pane under the controls bar (not the whole
+	// board), so keep that pane's scroll position across rebuilds.
+	const oldScroller = container.querySelector<HTMLElement>(":scope > .pivot-scroll");
+	const scrollLeft = oldScroller?.scrollLeft ?? 0;
+	const scrollTop = oldScroller?.scrollTop ?? 0;
+
 	container.empty();
 	container.addClass("pivot-board", "kanban-view__board", "kanban-view__board--swimlanes");
 	container.style.setProperty("--kanban-swimlane-max-height", `${instance.maxSwimlaneHeight ?? 600}px`);
@@ -2071,7 +2093,6 @@ export function renderPivotGrid(
 	instance.__pivotPhone = Platform.isPhone;
 	if (instance.__pivotPhone) container.addClass("pivot-board--phone");
 	else container.removeClass("pivot-board--phone");
-	setUpLazyCards(instance, container);
 
 	const rerender = () =>
 		renderPivotGrid(instance, allTasks, container, onDrop, onReorder, onToggleQuickFilter, onToggleLevel, onReorderLevel);
@@ -2093,7 +2114,7 @@ export function renderPivotGrid(
 	};
 	const headerDragState: HeaderDragState = { current: null };
 
-	const bar = renderTopBar(
+	renderTopBar(
 		instance,
 		container,
 		onToggleLevel,
@@ -2108,6 +2129,12 @@ export function renderPivotGrid(
 		dragState,
 		rerender
 	);
+
+	// The board is a flex column: the controls bar above, then this pane, the
+	// only thing that scrolls. Frozen header bands and row labels stick to the
+	// pane's edges, so nothing scrolls under them or under the controls bar.
+	const scroller = container.createDiv({ cls: "pivot-scroll" });
+	setUpLazyCards(instance, scroller);
 
 	const tasks = excludeSelectedCoordinates(
 		instance,
@@ -2139,10 +2166,10 @@ export function renderPivotGrid(
 	const columnValuesByProperty = collectValuesByProperty(
 		fold.rowTasks && colProps.length > 0 ? buildColumnTree(instance, tasks) : columnTree
 	);
-	// The control bar is the topmost frozen strip; everything else that
-	// freezes (stack headings, header bands, row labels) sits below it.
-	const barBand: StickyBand = { el: bar, above: null };
-	const bands: StickyBand[] = [barBand];
+	// Root of the frozen-band chain: the top edge of the scroll pane. Everything
+	// that freezes (stack headings, header bands, row labels) sits below it.
+	const topBand: StickyBand = { el: scroller.createDiv({ cls: "pivot-scroll__anchor" }), above: null };
+	const bands: StickyBand[] = [topBand];
 	const stacking: StackContext = {
 		instance,
 		dragState,
@@ -2181,7 +2208,7 @@ export function renderPivotGrid(
 
 	const stackColumns = instance.__pivotStackColumns === true;
 	if (instance.__pivotListLayout === true) {
-		renderList(instance, tasks, columnTree, container, dragState, headerDragState, onDrop, onReorder, rerender, bands, barBand);
+		renderList(instance, tasks, columnTree, scroller, dragState, headerDragState, onDrop, onReorder, rerender, bands, topBand);
 	} else if (stackColumns && colProps.length > 0) {
 		renderStackedSections(
 			stacking,
@@ -2197,16 +2224,18 @@ export function renderPivotGrid(
 			colProps.length - 2,
 			false,
 			columnValuesByProperty,
-			container,
-			barBand,
+			scroller,
+			topBand,
 			columnStackFold(instance),
 			(node, children, path, section, headingBand) =>
 				renderRowsThenTable(node.tasks, children, path, section, headingBand)
 		);
 	} else {
-		renderRowsThenTable(tasks, columnTree, [], container, barBand);
+		renderRowsThenTable(tasks, columnTree, [], scroller, topBand);
 	}
-	freezeBands(instance, container, bands);
+	freezeBands(instance, scroller, bands);
+	scroller.scrollLeft = scrollLeft;
+	scroller.scrollTop = scrollTop;
 }
 
 /** What every stacked section needs from renderPivotGrid, passed down whole. */
@@ -2656,6 +2685,7 @@ function renderTable(
 			});
 			header.style.gridRow = String(depth + 1);
 			header.style.gridColumn = `${node.startCol + colOffset} / span ${node.span}`;
+			tintByPath(instance, header, node.path, "kanban-view__column-header-cell--status-colored");
 			renderHeaderContent(
 				instance,
 				header,
@@ -2983,8 +3013,8 @@ function renderHeaderContent(
 	const titleClass = axis === "row" ? "kanban-view__swimlane-title" : "kanban-view__column-title";
 	const countClass = axis === "row" ? "kanban-view__swimlane-count" : "kanban-view__column-count";
 
-	// Label + count in their own flex-1 wrapper, so they stay centred (for
-	// columns) or left-aligned (for rows) independently of the arrow.
+	// Label + count in their own flex-1 wrapper, left-aligned (as 5.2's
+	// Kanban headers) independently of the arrow.
 	const main = header.createDiv({ cls: "pivot-node__main" });
 	if (node.propertyId) {
 		const color = nodeColor(instance, node.propertyId, node.value);
@@ -3003,7 +3033,10 @@ function renderHeaderContent(
 	// nothing to say what it counts, once per parent: left off. (An inner
 	// header is one with a parent — hide.here is only set for those.)
 	const bareInnerNone = node.value === "None" && hide.here !== null;
-	if (!bareInnerNone) main.createSpan({ cls: countClass, text: String(node.count) });
+	// Column counts read "(70)", as in 5.2's Kanban column headers.
+	if (!bareInnerNone) {
+		main.createSpan({ cls: countClass, text: axis === "row" ? String(node.count) : `(${node.count})` });
+	}
 
 	// The whole cell is the card: clicking it collapses *and* hides this
 	// coordinate. Bound to `container` (the grid cell) rather than the inner
@@ -3116,6 +3149,7 @@ function populateCell(
 	onDrop: DropHandler,
 	hiddenAxis?: "row" | "column"
 ): void {
+	tintByPath(instance, cell, colPath, "kanban-view__swimlane-column--status-colored");
 	const hiddenPath = hiddenAxis === "row" ? rowPath : hiddenAxis === "column" ? colPath : [];
 	if (hiddenPath.length > 0) renderCompactLabel(instance, cell, hiddenPath);
 	const tasksContainer = cell.createDiv({ cls: "kanban-view__tasks-container" });
