@@ -163,6 +163,82 @@ function isProjectLevel(instance: KanbanViewInstance, task: TaskInfo): boolean {
 	});
 }
 
+/** A card's priority values, lower-cased (the vault stores the card kind there). */
+function priorityValues(instance: KanbanViewInstance, path: string): string[] {
+	const priority = readFrontmatterValue(instance, path, "priority");
+	return (Array.isArray(priority) ? priority : [priority])
+		.filter((value): value is string => typeof value === "string")
+		.map((value) => value.trim().toLowerCase());
+}
+
+const PROJECT_PARENT_KINDS = new Set(["initiative", "component"]);
+
+/**
+ * "Show projects" / "Show tasks". A top-level project is an initiative or
+ * component, a card with no parent, or a card with subtasks directly under an
+ * initiative or component. An intermediate project is any other card with
+ * subtasks. Everything else is a task. A parent link that doesn't resolve
+ * counts as neither initiative nor component.
+ */
+type ProjectKind = "top" | "intermediate" | null;
+
+function projectKind(instance: KanbanViewInstance, task: TaskInfo): ProjectKind {
+	if (priorityValues(instance, task.path).some((kind) => PROJECT_PARENT_KINDS.has(kind))) return "top";
+	// Raw, not via readPropertyValues: "Join lists" would join the links.
+	const raw = readFrontmatterValue(instance, task.path, "projects") ?? task.projects;
+	const entries = (Array.isArray(raw) ? raw : raw === null || raw === undefined ? [] : [raw])
+		.map((entry) => String(entry).trim())
+		.filter((entry) => entry.length > 0);
+	if (entries.length === 0) return "top";
+	if (!(instance.plugin.projectSubtasksService?.isTaskUsedAsProjectSync?.(task.path) ?? false)) return null;
+	const underInitiativeOrComponent = entries.some((entry) => {
+		const parent = instance.plugin.app.metadataCache.getFirstLinkpathDest(linkPathOf(entry), task.path);
+		return parent ? priorityValues(instance, parent.path).some((kind) => PROJECT_PARENT_KINDS.has(kind)) : false;
+	});
+	return underInitiativeOrComponent ? "top" : "intermediate";
+}
+
+export const PROJECT_LEVEL_KEY = "showProjectsLevel";
+export type ProjectLevelMode = "all" | "top" | "intermediate";
+const PROJECT_LEVEL_MODES: { mode: ProjectLevelMode; label: string }[] = [
+	{ mode: "all", label: "All projects" },
+	{ mode: "top", label: "Top-level" },
+	{ mode: "intermediate", label: "Intermediate" },
+];
+
+export function readProjectLevelMode(value: unknown): ProjectLevelMode {
+	return value === "top" || value === "intermediate" ? value : "all";
+}
+
+/**
+ * "Show tasks" sub-filter. A sub-task links to at least one parent that is
+ * not an initiative, component or system card (i.e. to a project); a pure
+ * task links only to those. Unresolved links don't count as projects.
+ */
+export const TASK_LINK_KEY = "showTasksLink";
+export type TaskLinkMode = "all" | "linked" | "unlinked";
+const TASK_LINK_MODES: { mode: TaskLinkMode; label: string }[] = [
+	{ mode: "all", label: "All tasks" },
+	{ mode: "linked", label: "Sub-tasks" },
+	{ mode: "unlinked", label: "Pure tasks" },
+];
+const NON_PROJECT_PARENT_KINDS = new Set(["initiative", "component", "system"]);
+
+export function readTaskLinkMode(value: unknown): TaskLinkMode {
+	return value === "linked" || value === "unlinked" ? value : "all";
+}
+
+function isProjectLinked(instance: KanbanViewInstance, task: TaskInfo): boolean {
+	const raw = readFrontmatterValue(instance, task.path, "projects") ?? task.projects;
+	const entries = (Array.isArray(raw) ? raw : raw === null || raw === undefined ? [] : [raw])
+		.map((entry) => String(entry).trim())
+		.filter((entry) => entry.length > 0);
+	return entries.some((entry) => {
+		const parent = instance.plugin.app.metadataCache.getFirstLinkpathDest(linkPathOf(entry), task.path);
+		return parent ? !priorityValues(instance, parent.path).some((kind) => NON_PROJECT_PARENT_KINDS.has(kind)) : false;
+	});
+}
+
 /**
  * The task-visibility options — post-filters like the quick filters, but
  * built in rather than configured per view. Archived and done tasks are
@@ -177,13 +253,25 @@ function applyOptionFilters(instance: KanbanViewInstance, tasks: TaskInfo[]): Ta
 	const hideDone = instance.__pivotShowDone !== true;
 	const projectIndex = instance.__pivotHideProjects === true ? instance.plugin.projectSubtasksService : undefined;
 	const onlyProjects = instance.__pivotShowOnlyProjects === true;
-	if (!hideArchived && !hideDone && !projectIndex && !onlyProjects) return tasks;
+	const showProjects = instance.__pivotShowProjects === true;
+	const showTasks = instance.__pivotShowTasks === true;
+	const linkMode = showTasks ? (instance.__pivotTaskLinkMode ?? "all") : "all";
+	const levelMode = instance.__pivotProjectLevelMode ?? "all";
+	if (!hideArchived && !hideDone && !projectIndex && !onlyProjects && !showProjects && !showTasks) return tasks;
+	const kindMatches = (task: TaskInfo): boolean => {
+		if (!showProjects && !showTasks) return true;
+		const kind = projectKind(instance, task);
+		if (showTasks) return kind === null;
+		return kind !== null && (levelMode === "all" || kind === levelMode);
+	};
 	return tasks.filter(
 		(task) =>
 			!(hideArchived && isArchived(instance, task)) &&
 			!(hideDone && isDone(instance, task)) &&
 			!(projectIndex?.isTaskUsedAsProjectSync?.(task.path) ?? false) &&
-			!(onlyProjects && !isProjectLevel(instance, task))
+			!(onlyProjects && !isProjectLevel(instance, task)) &&
+			kindMatches(task) &&
+			(linkMode === "all" || isProjectLinked(instance, task) === (linkMode === "linked"))
 	);
 }
 
@@ -277,6 +365,8 @@ function resetViewState(instance: KanbanViewInstance): void {
 	setDisabledLevels(instance, "column", new Set());
 	if (instance.__pivotTransposed) swapAxes(instance);
 	for (const option of OPTION_TOGGLES) instance.config?.set(option.key, false);
+	instance.config?.set(TASK_LINK_KEY, "all");
+	instance.config?.set(PROJECT_LEVEL_KEY, "all");
 	instance.config?.set(HIDE_ADD_IN_COMPACT_KEY, "");
 	setExcludedCoordinates(instance, new Set());
 	setExcludedPaths(instance, []);
@@ -490,6 +580,8 @@ type OptionToggle = {
 	onToggle?: (instance: KanbanViewInstance) => void;
 	// The state the chip shows, where that isn't simply the stored value.
 	read?: (instance: KanbanViewInstance) => boolean;
+	// Kept working (view settings, Reset) but left off the controls panel.
+	hidden?: boolean;
 };
 
 const OPTION_TOGGLES: OptionToggle[] = [
@@ -551,13 +643,35 @@ const OPTION_TOGGLES: OptionToggle[] = [
 		fallback: false,
 	},
 	{ key: "enableSearch", label: "Search", title: "Enable search box", fallback: false },
-	{ key: "hideTopLevelSubtasks", label: "Hide subtasks", title: "Hide top-level subtasks", fallback: false },
+	{
+		key: "showProjects",
+		label: "Show projects",
+		title: "Only projects: initiatives, components, cards with no parent, and cards with subtasks",
+		fallback: false,
+		excludes: ["showTasks"],
+	},
+	{
+		key: "showTasks",
+		label: "Show tasks",
+		title: "Only tasks that are not projects (see Show projects)",
+		fallback: false,
+		excludes: ["showProjects"],
+	},
+	// Hidden from the panel for now: they give unexpected results.
+	{
+		key: "hideTopLevelSubtasks",
+		label: "Hide subtasks",
+		title: "Hide top-level subtasks",
+		fallback: false,
+		hidden: true,
+	},
 	{
 		key: "hideProjects",
 		label: "Hide projects",
 		title: "Hide tasks that have subtasks",
 		fallback: false,
 		excludes: ["showOnlyProjects"],
+		hidden: true,
 	},
 	{
 		key: "showOnlyProjects",
@@ -565,6 +679,7 @@ const OPTION_TOGGLES: OptionToggle[] = [
 		title: "Only tasks that have subtasks and are top-level or directly under an initiative",
 		fallback: false,
 		excludes: ["hideProjects"],
+		hidden: true,
 	},
 	{ key: "showArchived", label: "Show Archived", title: "Show archived tasks", fallback: false },
 	{ key: "showDone", label: "Show Done", title: "Show done tasks", fallback: false },
@@ -586,9 +701,19 @@ function renderOptionToggleGroup(instance: KanbanViewInstance, bar: HTMLElement)
 	const group = bar.createDiv({ cls: "pivot-level-group" });
 	group.createSpan({ cls: "pivot-level-group__label", text: "OPTIONS" });
 	for (const option of OPTION_TOGGLES) {
+		if (option.hidden) continue;
 		const value = readOption(instance, option);
-		const chip = group.createEl("button", {
-			cls: `pivot-quickfilter${value ? " is-active" : ""}`,
+		// An active filter with a cycle sub-chip is drawn as one fused pill
+		// that never wraps apart.
+		const cycle =
+			value && option.key === "showTasks"
+				? renderTaskLinkChip
+				: value && option.key === "showProjects"
+					? renderProjectLevelChip
+					: undefined;
+		const parent = cycle ? group.createDiv({ cls: "pivot-quickfilter-pair" }) : group;
+		const chip = parent.createEl("button", {
+			cls: `pivot-quickfilter${value ? " is-active" : ""}${cycle ? " has-cycle" : ""}`,
 			text: option.label,
 		});
 		chip.setAttribute("title", option.title);
@@ -600,7 +725,44 @@ function renderOptionToggleGroup(instance: KanbanViewInstance, bar: HTMLElement)
 			option.onToggle?.(instance);
 			void instance.render?.();
 		});
+		cycle?.(instance, parent);
 	}
+}
+
+/** Three-state chip after an active "Show projects": All projects → Top-level → Intermediate. */
+function renderProjectLevelChip(instance: KanbanViewInstance, group: HTMLElement): void {
+	const mode = readProjectLevelMode(instance.config?.get(PROJECT_LEVEL_KEY));
+	const index = PROJECT_LEVEL_MODES.findIndex((entry) => entry.mode === mode);
+	const chip = group.createEl("button", {
+		cls: `pivot-quickfilter pivot-quickfilter--cycle${mode !== "all" ? " is-active" : ""}`,
+		text: PROJECT_LEVEL_MODES[index].label,
+	});
+	chip.setAttribute(
+		"title",
+		"Projects shown: all; top-level (initiatives, components, cards with no parent, and projects directly under an initiative or component); or intermediate (projects under another project). Click to cycle."
+	);
+	chip.addEventListener("click", () => {
+		instance.config?.set(PROJECT_LEVEL_KEY, PROJECT_LEVEL_MODES[(index + 1) % PROJECT_LEVEL_MODES.length].mode);
+		void instance.render?.();
+	});
+}
+
+/** Three-state chip after an active "Show tasks": All tasks → Sub-tasks → Pure tasks. */
+function renderTaskLinkChip(instance: KanbanViewInstance, group: HTMLElement): void {
+	const mode = readTaskLinkMode(instance.config?.get(TASK_LINK_KEY));
+	const index = TASK_LINK_MODES.findIndex((entry) => entry.mode === mode);
+	const chip = group.createEl("button", {
+		cls: `pivot-quickfilter pivot-quickfilter--cycle${mode !== "all" ? " is-active" : ""}`,
+		text: TASK_LINK_MODES[index].label,
+	});
+	chip.setAttribute(
+		"title",
+		"Tasks shown: all, sub-tasks (linked to a project), or pure tasks (linked only to initiatives, components or systems). Click to cycle."
+	);
+	chip.addEventListener("click", () => {
+		instance.config?.set(TASK_LINK_KEY, TASK_LINK_MODES[(index + 1) % TASK_LINK_MODES.length].mode);
+		void instance.render?.();
+	});
 }
 
 /**

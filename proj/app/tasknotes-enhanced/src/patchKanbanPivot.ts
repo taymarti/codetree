@@ -1,7 +1,7 @@
 import { around } from "monkey-around";
 import { TFile } from "obsidian";
 import type { EnumerationSpec, KanbanViewInstance, QuickFilterDef, TaskInfo } from "./types";
-import { renderPivotGrid, applyPivotDrop, clampTextScale, HIDE_ADD_IN_COMPACT_KEY } from "./pivotGrid";
+import { renderPivotGrid, applyPivotDrop, clampTextScale, HIDE_ADD_IN_COMPACT_KEY, TASK_LINK_KEY, readTaskLinkMode, PROJECT_LEVEL_KEY, readProjectLevelMode } from "./pivotGrid";
 
 /**
  * Patches one live, genuine TaskNotes KanbanView instance (created through
@@ -92,6 +92,10 @@ export function patchKanbanInstanceForPivot(instance: KanbanViewInstance): () =>
 				this.__pivotShowDone = this.config?.get ? this.config.get("showDone") === true : false;
 				this.__pivotHideProjects = this.config?.get ? this.config.get("hideProjects") === true : false;
 				this.__pivotShowOnlyProjects = this.config?.get ? this.config.get("showOnlyProjects") === true : false;
+				this.__pivotShowProjects = this.config?.get ? this.config.get("showProjects") === true : false;
+				this.__pivotShowTasks = this.config?.get ? this.config.get("showTasks") === true : false;
+				this.__pivotTaskLinkMode = readTaskLinkMode(this.config?.get ? this.config.get(TASK_LINK_KEY) : undefined);
+				this.__pivotProjectLevelMode = readProjectLevelMode(this.config?.get ? this.config.get(PROJECT_LEVEL_KEY) : undefined);
 				// A text option, so accept the value typed by hand as well as the boolean the button writes.
 				const transposed = this.config?.get ? this.config.get("transposed") : undefined;
 				this.__pivotTransposed = transposed === true || transposed === "true";

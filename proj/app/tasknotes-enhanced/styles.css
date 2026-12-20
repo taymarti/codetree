@@ -57,6 +57,41 @@
 	color: var(--text-on-accent, #fff);
 }
 
+/* Cycle sub-chip (Show projects / Show tasks): only present while its parent
+   filter is on, so it's fused to the parent's right edge as one pill, drawn
+   as an outline in the accent colour with a ↻ to say "click to cycle". */
+.pivot-quickfilter-pair {
+	display: inline-flex;
+	align-items: stretch;
+}
+
+.pivot-quickfilter.has-cycle {
+	border-top-right-radius: 0;
+	border-bottom-right-radius: 0;
+}
+
+.pivot-quickfilter.pivot-quickfilter--cycle {
+	border-top-left-radius: 0;
+	border-bottom-left-radius: 0;
+	border: 1px dashed var(--tn-interactive-accent, var(--interactive-accent));
+	border-left-style: solid;
+	background: transparent;
+	color: var(--tn-interactive-accent, var(--interactive-accent));
+	font-style: italic;
+	padding-left: 8px;
+}
+
+.pivot-quickfilter.pivot-quickfilter--cycle::before {
+	content: "↻ ";
+	font-style: normal;
+}
+
+.pivot-quickfilter.pivot-quickfilter--cycle.is-active {
+	background: color-mix(in srgb, var(--tn-interactive-accent, var(--interactive-accent)) 15%, transparent);
+	color: var(--tn-interactive-accent, var(--interactive-accent));
+	font-weight: 600;
+}
+
 /* Level-toggle bar: visually its own grouped section — a bordered strip
    above the quick filters, since it changes the table's shape (which
    properties form the hierarchy) rather than which tasks are shown. */

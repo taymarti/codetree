@@ -205,6 +205,10 @@ export interface KanbanViewInstance {
 	__pivotShowDone?: boolean;
 	__pivotHideProjects?: boolean;
 	__pivotShowOnlyProjects?: boolean;
+	__pivotShowProjects?: boolean;
+	__pivotShowTasks?: boolean;
+	__pivotTaskLinkMode?: "all" | "linked" | "unlinked";
+	__pivotProjectLevelMode?: "all" | "top" | "intermediate";
 	// True while rows and columns are swapped relative to how they were
 	// configured. Transpose is a toggle, so Reset can swap them back.
 	__pivotTransposed?: boolean;
