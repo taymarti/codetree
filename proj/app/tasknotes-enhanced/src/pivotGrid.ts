@@ -1,4 +1,4 @@
-import { Menu, Platform, TFile, setIcon } from "obsidian";
+import { App, Menu, Modal, Notice, Platform, TFile, setIcon } from "obsidian";
 import { attachChecklistOpener } from "./checklist";
 import { onLongPress } from "./touch";
 import { PIVOT_VIEW_TYPE } from "./types";
@@ -1857,7 +1857,77 @@ function renderTaskCard(instance: KanbanViewInstance, task: TaskInfo): HTMLEleme
 	// coexist fine since addEventListener doesn't replace handlers.
 	const wrapper = instance.createRenderedTaskWrapper(task);
 	moveBadgesIntoTitle(wrapper);
+	addDeleteButton(instance, wrapper, task);
 	return wrapper;
+}
+
+/**
+ * A trash icon at the end of the card's icons: deletes the task's note (not
+ * just completing it), after a confirmation. The note goes wherever Obsidian's
+ * "Deleted files" setting sends it (system or .trash), so it can be restored.
+ * Shown on hover on desktop and always on touch screens; see styles.css.
+ */
+function addDeleteButton(instance: KanbanViewInstance, wrapper: HTMLElement, task: TaskInfo): void {
+	const host =
+		wrapper.querySelector<HTMLElement>(".task-card__badges") ?? wrapper.querySelector<HTMLElement>(".task-card__title");
+	if (!host) return;
+	const button = host.createSpan({ cls: "pivot-card-delete clickable-icon" });
+	button.setAttribute("aria-label", "Delete task note");
+	button.setAttribute("draggable", "false");
+	setIcon(button, "trash-2");
+	const stop = (event: Event) => {
+		event.stopPropagation();
+		event.preventDefault();
+	};
+	button.addEventListener("mousedown", stop);
+	button.addEventListener("pointerdown", (event) => event.stopPropagation());
+	button.addEventListener("click", (event) => {
+		stop(event);
+		const app = instance.plugin.app;
+		const file = app.vault.getAbstractFileByPath(task.path);
+		if (!(file instanceof TFile)) return;
+		new ConfirmDeleteModal(app, task.title || file.basename, async () => {
+			try {
+				await app.fileManager.trashFile(file);
+				new Notice(`Deleted “${task.title || file.basename}”`);
+			} catch (error) {
+				console.error(`[tasknotes-enhanced] Couldn't delete ${file.path}`, error);
+				new Notice("Couldn't delete the task note; see the console.");
+			}
+		}).open();
+	});
+}
+
+class ConfirmDeleteModal extends Modal {
+	constructor(
+		app: App,
+		private readonly title: string,
+		private readonly onConfirm: () => void
+	) {
+		super(app);
+	}
+
+	onOpen(): void {
+		this.setTitle("Delete task note?");
+		this.contentEl.createEl("p", { text: `“${this.title}” will be moved to the trash.` });
+		const buttons = this.contentEl.createDiv({ cls: "modal-button-container" });
+		const confirm = buttons.createEl("button", { cls: "mod-warning", text: "Delete" });
+		confirm.addEventListener("click", () => {
+			this.close();
+			this.onConfirm();
+		});
+		buttons.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
+		this.scope.register([], "Enter", () => {
+			this.close();
+			this.onConfirm();
+			return false;
+		});
+		window.setTimeout(() => confirm.focus(), 0);
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
 }
 
 /**
