@@ -39,7 +39,7 @@ function todayKey(): string {
 	return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-async function markDone(app: App, path: string): Promise<void> {
+export async function markDone(app: App, path: string): Promise<void> {
 	const tasknotes = tasknotesOf(app);
 	const task = await tasknotes?.cacheManager?.getTaskInfo?.(path);
 	if (!tasknotes || !task) {

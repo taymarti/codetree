@@ -1,6 +1,7 @@
 import { App, Menu, Modal, Notice, Platform, TFile, setIcon } from "obsidian";
 import { attachChecklistOpener } from "./checklist";
 import { onLongPress } from "./touch";
+import { markDone } from "./statusShortcut";
 import { PIVOT_VIEW_TYPE } from "./types";
 import type { FoldContext, KanbanViewInstance, QuickFilterDef, TaskInfo } from "./types";
 
@@ -1861,8 +1862,38 @@ function renderTaskCard(instance: KanbanViewInstance, task: TaskInfo): HTMLEleme
 	// coexist fine since addEventListener doesn't replace handlers.
 	const wrapper = instance.createRenderedTaskWrapper(task);
 	moveBadgesIntoTitle(wrapper);
+	addDoneButton(instance, wrapper, task);
 	addDeleteButton(instance, wrapper, task);
 	return wrapper;
+}
+
+/**
+ * A check icon beside the trash icon: marks the task done at once, through
+ * the same TaskNotes calls as Ctrl+click on the status dot (a recurring task
+ * completes today's occurrence). Hidden on cards that are already done.
+ */
+function addDoneButton(instance: KanbanViewInstance, wrapper: HTMLElement, task: TaskInfo): void {
+	if (!task.recurrence && task.status && instance.plugin.statusManager?.isCompletedStatus?.(task.status)) return;
+	const host =
+		wrapper.querySelector<HTMLElement>(".task-card__badges") ?? wrapper.querySelector<HTMLElement>(".task-card__title");
+	if (!host) return;
+	const button = host.createSpan({ cls: "pivot-card-action pivot-card-done clickable-icon" });
+	button.setAttribute("aria-label", task.recurrence ? "Complete today's occurrence" : "Mark done");
+	button.setAttribute("draggable", "false");
+	setIcon(button, "check-circle-2");
+	button.addEventListener("mousedown", (event) => {
+		event.stopPropagation();
+		event.preventDefault();
+	});
+	button.addEventListener("pointerdown", (event) => event.stopPropagation());
+	button.addEventListener("click", (event) => {
+		event.stopPropagation();
+		event.preventDefault();
+		markDone(instance.plugin.app, task.path).catch((error) => {
+			console.error("[tasknotes-enhanced] Couldn't mark task done", error);
+			new Notice("Couldn't mark that task done; see the console.");
+		});
+	});
 }
 
 /**
@@ -1875,7 +1906,7 @@ function addDeleteButton(instance: KanbanViewInstance, wrapper: HTMLElement, tas
 	const host =
 		wrapper.querySelector<HTMLElement>(".task-card__badges") ?? wrapper.querySelector<HTMLElement>(".task-card__title");
 	if (!host) return;
-	const button = host.createSpan({ cls: "pivot-card-delete clickable-icon" });
+	const button = host.createSpan({ cls: "pivot-card-action pivot-card-delete clickable-icon" });
 	button.setAttribute("aria-label", "Delete task note");
 	button.setAttribute("draggable", "false");
 	setIcon(button, "trash-2");

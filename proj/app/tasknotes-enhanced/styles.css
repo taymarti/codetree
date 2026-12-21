@@ -1292,9 +1292,9 @@ body .tasknotes-plugin .pivot-board .kanban-view__card-wrapper > .task-card.task
 	gap: 4px;
 }
 
-/* Delete-note button (end of the card's icons): hidden until the card is
-   hovered on desktop, always shown on touch; red on hover. */
-.pivot-board .pivot-card-delete {
+/* Done and delete-note buttons (end of the card's icons): hidden until the card is
+   hovered on desktop, always shown on touch; green / red on hover. */
+.pivot-board .pivot-card-action {
 	display: inline-flex;
 	align-items: center;
 	padding: 0 2px;
@@ -1304,19 +1304,24 @@ body .tasknotes-plugin .pivot-board .kanban-view__card-wrapper > .task-card.task
 	transition: opacity 120ms ease;
 }
 
-.pivot-board .pivot-card-delete svg {
+.pivot-board .pivot-card-action svg {
 	width: 14px;
 	height: 14px;
 }
 
-.pivot-board .kanban-view__card-wrapper:hover .pivot-card-delete,
-.pivot-board .pivot-card-delete:focus-visible,
-body.is-mobile .pivot-board .pivot-card-delete {
+.pivot-board .kanban-view__card-wrapper:hover .pivot-card-action,
+.pivot-board .pivot-card-action:focus-visible,
+body.is-mobile .pivot-board .pivot-card-action {
 	opacity: 1;
 }
 
 .pivot-board .pivot-card-delete:hover {
 	color: var(--text-error);
+	background: none;
+}
+
+.pivot-board .pivot-card-done:hover {
+	color: var(--text-success, var(--color-green));
 	background: none;
 }
 
