@@ -175,7 +175,7 @@ const PROJECT_PARENT_KINDS = new Set(["initiative", "component"]);
 
 /**
  * "Show projects" / "Show tasks". A top-level project is an initiative or
- * component, a card with no parent, or a card with subtasks directly under an
+ * component, or a card with subtasks that has no parent or is directly under an
  * initiative or component. An intermediate project is any other card with
  * subtasks. Everything else is a task. A parent link that doesn't resolve
  * counts as neither initiative nor component.
@@ -189,8 +189,9 @@ function projectKind(instance: KanbanViewInstance, task: TaskInfo): ProjectKind 
 	const entries = (Array.isArray(raw) ? raw : raw === null || raw === undefined ? [] : [raw])
 		.map((entry) => String(entry).trim())
 		.filter((entry) => entry.length > 0);
-	if (entries.length === 0) return "top";
+	// No subtasks: a task, parent or not (no parent makes it a pure task).
 	if (!(instance.plugin.projectSubtasksService?.isTaskUsedAsProjectSync?.(task.path) ?? false)) return null;
+	if (entries.length === 0) return "top";
 	const underInitiativeOrComponent = entries.some((entry) => {
 		const parent = instance.plugin.app.metadataCache.getFirstLinkpathDest(linkPathOf(entry), task.path);
 		return parent ? priorityValues(instance, parent.path).some((kind) => PROJECT_PARENT_KINDS.has(kind)) : false;
@@ -646,7 +647,7 @@ const OPTION_TOGGLES: OptionToggle[] = [
 	{
 		key: "showProjects",
 		label: "Show projects",
-		title: "Only projects: initiatives, components, cards with no parent, and cards with subtasks",
+		title: "Only projects: initiatives, components, and cards with subtasks",
 		fallback: false,
 		excludes: ["showTasks"],
 	},
@@ -739,7 +740,7 @@ function renderProjectLevelChip(instance: KanbanViewInstance, group: HTMLElement
 	});
 	chip.setAttribute(
 		"title",
-		"Projects shown: all; top-level (initiatives, components, cards with no parent, and projects directly under an initiative or component); or intermediate (projects under another project). Click to cycle."
+		"Projects shown: all; top-level (initiatives, components, and projects with no parent or directly under an initiative or component); or intermediate (projects under another project). Click to cycle."
 	);
 	chip.addEventListener("click", () => {
 		instance.config?.set(PROJECT_LEVEL_KEY, PROJECT_LEVEL_MODES[(index + 1) % PROJECT_LEVEL_MODES.length].mode);

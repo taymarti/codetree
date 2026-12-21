@@ -648,7 +648,7 @@ export default class TaskNotesEnhancedPlugin extends Plugin {
 					{
 						type: "toggle",
 						key: "showProjects",
-						displayName: "Show projects (initiatives, components, cards with no parent, and cards with subtasks)",
+						displayName: "Show projects (initiatives, components, and cards with subtasks)",
 						default: false,
 					},
 					{
@@ -658,7 +658,7 @@ export default class TaskNotesEnhancedPlugin extends Plugin {
 						default: "all",
 						options: {
 							all: "All projects",
-							top: "Top-level (initiative/component, directly below one, or no parent)",
+							top: "Top-level (initiative/component, or a project directly below one or with no parent)",
 							intermediate: "Intermediate (under another project)",
 						},
 					},
