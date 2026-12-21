@@ -1,0 +1,1349 @@
+/*
+ * Only pivot-grid-positioning concerns live here. Everything else (card
+ * styling, cell backgrounds, headers, spacing, sticky behavior) comes from
+ * TaskNotes' own .kanban-view__* classes, reused directly on our elements
+ * so the pivot board looks and behaves like the real Kanban board.
+ */
+
+/* The board is a column: the controls bar on top, then .pivot-scroll, the
+   only thing that scrolls. Cells therefore scroll inside the pane below the
+   bar (not under it), and the frozen header band and row index stick to the
+   pane's own edges. */
+.pivot-board.kanban-view__board--swimlanes {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 0;
+	overflow: hidden;
+	width: 100%;
+}
+
+.pivot-scroll {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: auto;
+	position: relative;
+	overscroll-behavior: contain;
+}
+
+.pivot-scroll__anchor {
+	height: 0;
+}
+
+.pivot-quickfilter-bar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding: 4px 4px 10px;
+}
+
+.pivot-quickfilter {
+	font-size: var(--tn-font-size-sm, 0.85em);
+	padding: 3px 10px;
+	border-radius: 999px;
+	border: 1px solid var(--tn-border-color, var(--background-modifier-border));
+	background: var(--tn-bg-secondary, var(--background-secondary));
+	color: var(--tn-text-muted, var(--text-muted));
+	cursor: pointer;
+}
+
+.pivot-quickfilter:hover {
+	color: var(--tn-text-normal, var(--text-normal));
+}
+
+.pivot-quickfilter.is-active {
+	background: var(--tn-interactive-accent, var(--interactive-accent));
+	border-color: var(--tn-interactive-accent, var(--interactive-accent));
+	color: var(--text-on-accent, #fff);
+}
+
+/* Cycle sub-chip (Show projects / Show tasks): only present while its parent
+   filter is on, so it's fused to the parent's right edge as one pill, drawn
+   as an outline in the accent colour with a ↻ to say "click to cycle". */
+.pivot-quickfilter-pair {
+	display: inline-flex;
+	align-items: stretch;
+}
+
+.pivot-quickfilter.has-cycle {
+	border-top-right-radius: 0;
+	border-bottom-right-radius: 0;
+}
+
+.pivot-quickfilter.pivot-quickfilter--cycle {
+	border-top-left-radius: 0;
+	border-bottom-left-radius: 0;
+	border: 1px dashed var(--tn-interactive-accent, var(--interactive-accent));
+	border-left-style: solid;
+	background: transparent;
+	color: var(--tn-interactive-accent, var(--interactive-accent));
+	font-style: italic;
+	padding-left: 8px;
+}
+
+.pivot-quickfilter.pivot-quickfilter--cycle::before {
+	content: "↻ ";
+	font-style: normal;
+}
+
+.pivot-quickfilter.pivot-quickfilter--cycle.is-active {
+	background: color-mix(in srgb, var(--tn-interactive-accent, var(--interactive-accent)) 15%, transparent);
+	color: var(--tn-interactive-accent, var(--interactive-accent));
+	font-weight: 600;
+}
+
+/* Level-toggle bar: visually its own grouped section — a bordered strip
+   above the quick filters, since it changes the table's shape (which
+   properties form the hierarchy) rather than which tasks are shown. */
+.pivot-level-bar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 14px;
+	padding: 6px 8px;
+	margin-bottom: 4px;
+	border: 1px solid var(--tn-border-color, var(--background-modifier-border));
+	border-radius: var(--tn-radius-sm, 4px);
+	/* Above the scroll pane rather than frozen over it: nothing scrolls under it. */
+	flex: none;
+	position: relative;
+	z-index: 200;
+	background: var(--tn-bg-secondary, var(--background-secondary));
+}
+
+/* On a phone the open controls could fill the screen; past half of it they
+   scroll inside the bar instead. */
+.pivot-board--phone .pivot-level-bar {
+	max-height: 50vh;
+	overflow-y: auto;
+}
+
+.pivot-level-group {
+	display: flex;
+	/* A group wider than the pane (OPTIONS runs ~1000px) wraps its own chips
+	   rather than pushing the whole board into sideways scrolling. */
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.pivot-level-group__label {
+	font-size: var(--tn-font-size-xs, 0.75em);
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--tn-text-faint, var(--text-faint));
+	margin-right: 2px;
+}
+
+.pivot-level-toggle {
+	font-size: var(--tn-font-size-sm, 0.85em);
+	padding: 2px 8px;
+	border-radius: var(--tn-radius-sm, 4px);
+	border: 1px solid var(--tn-interactive-accent, var(--interactive-accent));
+	background: transparent;
+	color: var(--tn-text-normal, var(--text-normal));
+	cursor: grab;
+}
+
+.pivot-level-toggle.is-off {
+	border-color: var(--tn-border-color, var(--background-modifier-border));
+	color: var(--tn-text-faint, var(--text-faint));
+	text-decoration: line-through;
+}
+
+.pivot-level-toggle--dragging {
+	opacity: 0.5;
+}
+
+.pivot-level-toggle--drag-over {
+	box-shadow: inset 0 0 0 2px var(--tn-interactive-accent, var(--interactive-accent));
+}
+
+.pivot-bar-button {
+	font-size: var(--tn-font-size-sm, 0.85em);
+	padding: 3px 10px;
+	border-radius: var(--tn-radius-sm, 4px);
+	border: 1px solid var(--tn-border-color, var(--background-modifier-border));
+	background: transparent;
+	color: var(--tn-text-muted, var(--text-muted));
+	cursor: pointer;
+}
+
+.pivot-bar-button:hover {
+	color: var(--tn-text-normal, var(--text-normal));
+	border-color: var(--tn-interactive-accent, var(--interactive-accent));
+}
+
+/* A toggle-style bar button (Transpose) while switched on. */
+.pivot-bar-button.is-active {
+	background: var(--tn-interactive-accent, var(--interactive-accent));
+	border-color: var(--tn-interactive-accent, var(--interactive-accent));
+	color: var(--text-on-accent, #fff);
+}
+
+/* "+ Task": the one action button on the bar, so it carries the accent. */
+.pivot-bar-button.pivot-add-task {
+	color: var(--tn-interactive-accent, var(--interactive-accent));
+	border-color: var(--tn-interactive-accent, var(--interactive-accent));
+	font-weight: 600;
+}
+
+.pivot-bar-button.pivot-add-task:hover {
+	background: var(--tn-interactive-accent, var(--interactive-accent));
+	color: var(--text-on-accent, #fff);
+}
+
+/* One currently-hidden value: muted, under its HIDDEN label, to read as
+   something taken out of the board rather than a filter being applied. */
+.pivot-hidden-chip {
+	font-size: var(--tn-font-size-sm, 0.85em);
+	padding: 3px 10px;
+	border-radius: 999px;
+	border: 1px solid var(--tn-border-color, var(--background-modifier-border));
+	background: transparent;
+	color: var(--tn-text-muted, var(--text-muted));
+	cursor: pointer;
+}
+
+.pivot-hidden-chip:hover {
+	color: var(--tn-text-normal, var(--text-normal));
+	border-color: var(--tn-interactive-accent, var(--interactive-accent));
+}
+
+/* Label + count, as one block that fills the space left of the arrow. Lets
+   the arrow stay pinned at the left edge while the label still centres over
+   a column, so the collapse-only arrow and the collapse+hide card area are
+   spatially separated rather than stacked inline. */
+.pivot-node__main {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: 1;
+	min-width: 0;
+}
+
+/* Column headers read left to right like 5.2's Kanban headers (they used to
+   be centred over their span). */
+.pivot-node__header--center .pivot-node__main {
+	justify-content: flex-start;
+}
+
+/* One stacked table, headed by its outer column value. The section is as wide
+   as its table, and so is the heading: frozen at the top (at an offset
+   pivotGrid.ts measures), the heading then covers the whole strip above the
+   table's own frozen column headers, with nothing scrolling through beside it. */
+.pivot-stack-section {
+	margin-bottom: 20px;
+	width: max-content;
+}
+
+.pivot-stack-heading {
+	position: sticky;
+	top: 0;
+	margin-bottom: 2px;
+	font-weight: var(--tn-font-weight-semibold, 600);
+}
+
+/* The label itself stays pinned to the left edge while the table-wide heading
+   scrolls sideways with its table. */
+.pivot-stack-heading .pivot-node__header {
+	position: sticky;
+	left: 0;
+	width: max-content;
+}
+
+/* Inner levels: indented under their parent heading so the nesting reads,
+   and a step down in size so the hierarchy is visible at a glance. */
+.pivot-stack-section--nested {
+	margin-left: 16px;
+	margin-bottom: 12px;
+}
+
+.pivot-stack-heading--sub {
+	font-size: var(--tn-font-size-sm, 0.85em);
+	font-weight: var(--tn-font-weight-normal, 400);
+	opacity: 0.85;
+}
+
+/* "Stack cols →" / "Stack rows →": one level's sections side by side, each as
+   wide as its own tables and lined up along the top. */
+.pivot-stack-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 24px;
+	width: max-content;
+}
+
+.pivot-stack-section--horizontal {
+	margin-bottom: 0;
+}
+
+/* A line under each stacked table, so where one stack ends and the next
+   heading begins is plain even when the table is short or empty. The grid
+   draws its own inner lines through its gaps, so it needs its own bottom edge
+   (the colour is the grid's own --pivot-line). Only a table's grid, not the
+   sections that hold other sections, so a stack of stacks gets one per table. */
+.pivot-stack-section > .pivot-grid {
+	border-bottom: 2px solid var(--pivot-line);
+}
+
+/* Side by side (Stack rows →): the tables sit next to each other, so the
+   line that ends one goes on its right edge instead. */
+.pivot-stack-section--horizontal > .pivot-grid {
+	border-bottom: none;
+	border-right: 2px solid var(--pivot-line);
+}
+
+/* Sections folded away leave a strip: across the top of sections that run
+   downward, down the side of ones that run across. */
+.pivot-stack-row > .pivot-fold-strip--column {
+	align-self: stretch;
+	width: 22px;
+	flex: none;
+}
+
+.pivot-board > .pivot-fold-strip--row,
+.pivot-stack-section > .pivot-fold-strip--row {
+	margin-bottom: 8px;
+	border-radius: var(--tn-radius-sm, 4px);
+}
+
+/* Card titles: TaskNotes 5.2's own Kanban card title (14px, regular weight),
+   as on kanban-default.base, in every card layout. */
+.tasknotes-plugin .pivot-board .kanban-view__card-wrapper > .task-card {
+	--pivot-card-text: var(--tn-type-md, 14px);
+	/* Status icon in proportion to the card text, at the stock Kanban ratio
+	   (an 18px icon beside 14px text), in every card layout; A-/A+ scale both.
+	   Compact cards otherwise pin it at 14px beside smaller text, and the
+	   title's indent (--tn-task-lead) follows the icon size. */
+	--tn-status-glyph: calc(var(--pivot-card-text) * 1.29) !important;
+	/* The icon's box: 24px at 14px text, as stock's 24px target. */
+	--tn-compact-status-size: calc(var(--pivot-card-text) * 1.72) !important;
+	--tn-compact-title-size: var(--pivot-card-text) !important;
+	/* Card details at stock's 12px beside 14px text. */
+	--tn-kanban-compact-metadata-size: calc(var(--pivot-card-text) * 0.86) !important;
+}
+
+/* The glyph inside that box: compact cards otherwise fill the whole box. */
+body .tasknotes-plugin .pivot-board .kanban-view__card-wrapper > .task-card .task-card__status-dot--icon svg {
+	width: var(--tn-status-glyph);
+	height: var(--tn-status-glyph);
+}
+
+/* Icons and the menu stay on the first line, as on stock cards, instead of
+   centring on a card whose title wraps. */
+body .tasknotes-plugin .pivot-board .kanban-view__card-wrapper > .task-card > .task-card__main-row > :is(.task-card__status-dot, .task-card__priority-dot, .task-card__context-menu) {
+	align-self: start;
+}
+
+.tasknotes-plugin .pivot-board .kanban-view__card-wrapper .task-card .task-card__title {
+	font-size: var(--pivot-card-text);
+	font-weight: var(--tn-font-weight-normal, 400);
+	line-height: 1.4;
+}
+
+/* Wrap card titles between words ("Laundering", not "Launderin / g"); a word
+   longer than the whole line still breaks. */
+.tasknotes-plugin .pivot-board .task-card__title,
+.tasknotes-plugin .pivot-board .task-card__title-text {
+	overflow-wrap: break-word;
+	word-break: normal;
+}
+
+/* Column look as on kanban-default.base: lanes on the secondary background,
+   tinted 5% with their status/priority colour (the --status-colored classes,
+   set per column in pivotGrid), headers the same, title left with its
+   "(count)" on the right. */
+.tasknotes-plugin .pivot-grid .kanban-view__swimlane-column:not(.kanban-view__swimlane-column--status-colored),
+.tasknotes-plugin .pivot-grid .pivot-grid__col-header:not(.kanban-view__column-header-cell--status-colored),
+.tasknotes-plugin .pivot-grid .pivot-grid__corner,
+.tasknotes-plugin .pivot-grid .pivot-grid__row-header {
+	background: var(--background-secondary);
+}
+
+.tasknotes-plugin .pivot-grid .pivot-grid__col-header {
+	padding: var(--tn-space-1, 4px) var(--tn-space-2, 8px);
+	display: flex;
+	align-items: center;
+}
+
+.tasknotes-plugin .pivot-grid__col-header .kanban-view__column-title {
+	font-size: var(--tn-type-sm, 13px);
+	font-weight: var(--tn-font-weight-medium, 500);
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.tasknotes-plugin .pivot-grid__col-header .kanban-view__column-count {
+	color: var(--text-muted);
+	font-size: var(--tn-type-sm, 13px);
+	visibility: visible;
+}
+
+/* Lines: a single solid 1px hairline between any two cells, and nothing
+   dashed anywhere. The grid's 1px gaps over its border-coloured background
+   draw every line, so the right-hand borders TaskNotes gives these cells
+   (which made each vertical line twice as heavy) go. */
+.pivot-grid {
+	display: grid;
+	gap: 1px;
+	background: var(--tn-border-color, var(--background-modifier-border));
+	align-items: stretch;
+	/* Fixed-size tracks (set in JS) on purpose — never stretch to fill the
+	   pane. Compactness is the point; the grid scrolls instead of growing. */
+	width: max-content;
+	/* TaskNotes' own cell background, for the areas between cells. */
+	--pivot-cell-bg: color-mix(
+		in srgb,
+		var(--tn-bg-primary, var(--background-primary)) 92%,
+		var(--tn-bg-secondary, var(--background-secondary))
+	);
+	--pivot-line: var(--tn-border-color, var(--background-modifier-border));
+}
+
+.pivot-grid .kanban-view__swimlane-column,
+.pivot-grid .kanban-view__swimlane-label,
+.pivot-grid .kanban-view__column-header-cell {
+	border-right: none;
+}
+
+/* An empty cell says so quietly instead of boxing it in. */
+.pivot-board .pivot-cell .kanban-view__empty-cell {
+	border: none;
+	background: transparent;
+}
+
+/* "+": flat until pointed at, rather than a raised button in every cell. */
+.pivot-board .pivot-cell .kanban-view__add-task-footer {
+	border-top: none;
+}
+
+.pivot-board .pivot-cell .kanban-view__add-task-button {
+	background: transparent;
+	box-shadow: none;
+	border: none;
+}
+
+.pivot-board .pivot-cell .kanban-view__add-task-button:hover,
+.pivot-board .pivot-cell .kanban-view__add-task-button:focus-visible {
+	background: var(--tn-interactive-hover, var(--background-modifier-hover));
+	box-shadow: none;
+}
+
+/* Floor for "Fit columns". fit-content() sizes a track to its content but
+   can't be wrapped in minmax(), so the lower bound is expressed as the
+   items' minimum size instead — the track can't size below it. Well under
+   the Column Width slider's 200px minimum, since the whole point here is
+   letting near-empty columns shrink past what that slider allows. It scales
+   with the text size (A- / A+), or a smaller text size would stop saving
+   width as soon as a column reached it. */
+.pivot-grid--fit .pivot-cell,
+.pivot-grid--fit .pivot-grid__col-header {
+	min-width: calc(150px * var(--pivot-text-scale, 1));
+}
+
+/* TaskNotes makes every task card a size container (container-type:
+   inline-size), and a size container reports no natural width of its own — so
+   the card never told the grid how wide it wants to be, and every fitted
+   column sat at the floor above whatever the text said or how big it was.
+   TaskNotes turns that off itself for its inline cards ("inline overlays size
+   from their content"); this does the same for cards in a fitted board, so
+   each column's width follows its cards (up to the Column Width ceiling). The
+   small-card styles it applied through that container are given back below. */
+.tasknotes-plugin .pivot-grid--fit .task-card {
+	container-type: normal;
+}
+
+.tasknotes-plugin .pivot-grid--fit .task-card__quick-actions {
+	gap: 2px;
+}
+
+.tasknotes-plugin .pivot-grid--fit .task-card__quick-action {
+	width: 28px;
+	height: 28px;
+}
+
+body .tasknotes-plugin .pivot-grid--fit .kanban-view__card-wrapper > .task-card .task-card__metadata {
+	gap: 4px 8px;
+}
+
+/* Frozen headers. Each table's column-header rows share one band spanning the
+   whole grid — a subgrid, so its cells line up with the columns below — and
+   the band sticks to the top as one strip, taking every level with it (at an
+   offset pivotGrid.ts sets when stack headings sit above it). Its background
+   is the grid's, so the gaps between its cells still read as grid lines, and
+   the shadow draws the line under it. */
+.pivot-grid__header-band {
+	display: grid;
+	grid-template-columns: subgrid;
+	grid-template-rows: subgrid;
+	position: sticky;
+	top: 0;
+	z-index: 20;
+	background: var(--tn-border-color, var(--background-modifier-border));
+	box-shadow: 0 1px 0 var(--tn-border-color, var(--background-modifier-border));
+}
+
+/* The row index: one band down the left edge that freezes as a single pane —
+   the header band above, transposed. A subgrid, so each label still lines up
+   with its row. Above cards (and anything they raise on hover), under the
+   header band. */
+.pivot-grid__row-band {
+	display: grid;
+	grid-template-columns: subgrid;
+	grid-template-rows: subgrid;
+	position: sticky;
+	left: 0;
+	z-index: 10;
+	background: var(--tn-border-color, var(--background-modifier-border));
+	box-shadow: 1px 0 0 var(--tn-border-color, var(--background-modifier-border));
+}
+
+/* The band does the sideways freezing, so its labels needn't — TaskNotes' own
+   sticky rule on .kanban-view__swimlane-label (which leaf labels carry) is
+   outranked here, and its mobile rule already turns it off. */
+.pivot-grid .pivot-grid__row-header {
+	/* Relative rather than static only to place its fold button. */
+	position: relative;
+}
+
+.pivot-grid__col-header {
+	position: relative;
+}
+
+/* Fold: a small chevron in a header's corner, there only while the header is
+   pointed at — top-left on a column header ("fold everything to the left"),
+   top-right on a row label ("fold everything above"). Out of the way of the
+   drag handle and arrow, which sit mid-height on the left. */
+.pivot-fold-button {
+	position: absolute;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	padding: 0;
+	border: none;
+	border-radius: var(--tn-radius-sm, 4px);
+	box-shadow: none;
+	background: var(--tn-bg-secondary, var(--background-secondary));
+	color: var(--tn-text-muted, var(--text-muted));
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 0.1s ease;
+}
+
+.pivot-fold-button svg {
+	width: 12px;
+	height: 12px;
+}
+
+:hover > .pivot-fold-button {
+	opacity: 1;
+}
+
+.pivot-fold-button:hover {
+	color: var(--text-on-accent, #fff);
+	background: var(--tn-interactive-accent, var(--interactive-accent));
+}
+
+.pivot-fold-button--column {
+	top: 1px;
+	left: 1px;
+}
+
+.pivot-fold-button--row {
+	top: 1px;
+	right: 2px;
+}
+
+/* What folded columns (rows) leave behind: one narrow strip down (across) the
+   board where they were. Clicking anywhere on it unfolds them. */
+.pivot-fold-strip {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	background: var(--tn-bg-secondary, var(--background-secondary));
+	color: var(--tn-text-muted, var(--text-muted));
+	cursor: pointer;
+}
+
+.pivot-fold-strip:hover {
+	color: var(--text-on-accent, #fff);
+	background: var(--tn-interactive-accent, var(--interactive-accent));
+}
+
+.pivot-fold-strip svg {
+	width: 14px;
+	height: 14px;
+}
+
+.pivot-fold-strip--column {
+	flex-direction: column;
+	justify-content: flex-start;
+	padding-top: 6px;
+}
+
+/* Spans the whole table, so its icon and text stay pinned at the left as the
+   board scrolls sideways. */
+.pivot-fold-strip--row {
+	padding: 2px 0;
+	font-size: var(--tn-font-size-xs, 0.75em);
+}
+
+.pivot-fold-strip--row > * {
+	position: sticky;
+}
+
+.pivot-fold-strip--row > .pivot-fold-strip__icon {
+	left: 6px;
+	margin-left: 6px;
+}
+
+.pivot-fold-strip--row > .pivot-fold-strip__text {
+	left: 26px;
+}
+
+/* A group of rows inside the band: its heading row plus every row under it,
+   as a nested subgrid, so its label (below) can freeze for exactly as long as
+   the group is on screen. */
+.pivot-grid__row-group {
+	display: grid;
+	grid-template-columns: subgrid;
+	grid-template-rows: subgrid;
+}
+
+/* Downward freezing, at offsets (top) and stacking (z-index) pivotGrid.ts
+   sets: a group's label holds below the column headers and its enclosing
+   groups' labels until the group's last row goes by, and a leaf's label holds
+   at the top of its own row while the row's cards scroll past. TaskNotes'
+   overflow: hidden on the leaf cell would make it the scroller the label
+   sticks within; clip still clips without that. */
+.pivot-grid__row-band .pivot-grid__row-header.pivot-row-group-header {
+	position: sticky;
+}
+
+/* z-index too: TaskNotes gives these cells z-index: 5, which a grid item
+   honours even unpositioned, and that would paint every leaf cell over the
+   frozen group labels (2 and up, set in pivotGrid.ts) as it scrolls past. */
+.pivot-grid__row-band .pivot-grid__row-header.kanban-view__swimlane-label {
+	overflow: clip;
+	z-index: 0;
+}
+
+.pivot-grid__row-band .kanban-view__swimlane-label > .pivot-node__header {
+	position: sticky;
+}
+
+/* Inside the band, the corner stays pinned left over the column headers
+   scrolling beneath it. */
+.pivot-grid .pivot-grid__corner {
+	position: sticky;
+	left: 0;
+	z-index: 1;
+}
+
+.pivot-node__header {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	text-align: left;
+	gap: 6px;
+	cursor: pointer;
+	width: 100%;
+}
+
+/* Column headers (including spanning parent levels): left-aligned, as stock. */
+.pivot-node__header--center {
+	justify-content: flex-start;
+	text-align: left;
+}
+
+.pivot-node__toggle {
+	width: 1em;
+	flex-shrink: 0;
+	color: var(--tn-text-muted, var(--text-muted));
+	padding: 0 2px;
+	border-radius: var(--tn-radius-sm, 4px);
+}
+
+.pivot-node__toggle:hover {
+	color: var(--tn-text-normal, var(--text-normal));
+	background: var(--background-modifier-hover);
+}
+
+.pivot-node__swatch {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	flex-shrink: 0;
+}
+
+/* Group/parent row header — a slight break in the table, not a data row. */
+.pivot-row-group-header {
+	background: var(--tn-bg-secondary, var(--background-secondary));
+	padding: 2px 6px;
+	font-weight: var(--tn-font-weight-semibold, 600);
+	min-height: 0;
+}
+
+.pivot-row-group-header .pivot-node__header {
+	min-height: 0;
+}
+
+/* Fills the rest of a group-header row so the break reads across the full
+   table width, not just in the sidebar column. */
+.pivot-row-group-divider {
+	background: var(--tn-bg-secondary, var(--background-secondary));
+}
+
+.pivot-node__drag-handle {
+	cursor: grab;
+}
+
+.pivot-node__drag-handle:active {
+	cursor: grabbing;
+}
+
+.pivot-node__header--dragging {
+	opacity: 0.5;
+}
+
+.pivot-node__header--drag-over {
+	box-shadow: inset 0 0 0 2px var(--tn-interactive-accent, var(--interactive-accent));
+}
+
+.pivot-cell {
+	transition: background-color 0.1s ease;
+}
+
+/* A drop lands here: a solid accent ring, and a tint laid over the cell's
+   own background rather than replacing it. */
+.pivot-cell--drag-over {
+	box-shadow: inset 0 0 0 2px var(--tn-interactive-accent, var(--interactive-accent));
+	background-image: linear-gradient(
+		color-mix(in srgb, var(--tn-interactive-accent, var(--interactive-accent)) 10%, transparent),
+		color-mix(in srgb, var(--tn-interactive-accent, var(--interactive-accent)) 10%, transparent)
+	);
+}
+
+/* Behind a compacted column's (or row's) cells: takes a drop anywhere no cell
+   covers, and fills with the cells' background, so what's left past the
+   packed cells reads as empty board rather than a hole cut in it. The floor
+   keeps an entirely empty table droppable. A compacted cell's inline label
+   (see renderCompactLabel) is what marks it as no longer lined up with the
+   headers. */
+.pivot-drop-zone {
+	min-height: 48px;
+	background-color: var(--pivot-cell-bg);
+}
+
+/* Compact rows: the zone spans the gaps between the packed cells, so each
+   cell draws the hairline on its right itself. */
+.pivot-grid > .pivot-cell--compact {
+	box-shadow: 1px 0 0 var(--pivot-line);
+}
+
+/* Compact cols: each column's cells stacked on their own, packed upward
+   independently of the neighbouring columns — one list per column, with a
+   hairline between its groups. */
+.pivot-column-stack {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.pivot-column-stack > .pivot-cell + .pivot-cell {
+	border-top: 1px solid var(--pivot-line);
+}
+
+/* Sized to their cards: TaskNotes' row-cell minimum height would pad a
+   one-card cell back out to a full row. And allowed three times the Max Row
+   Height before scrolling inside — compacting columns is about reading each
+   one straight down, which a cell scrolling in place interrupts. */
+.pivot-column-stack > .pivot-cell {
+	flex: none;
+	min-height: 0;
+	max-height: calc(var(--kanban-swimlane-max-height, 600px) * 3);
+}
+
+/* A tint rather than the cells' ring, which would be half hidden behind the
+   cells painted over the zone. */
+.pivot-drop-zone--drag-over {
+	background-image: linear-gradient(
+		color-mix(in srgb, var(--tn-interactive-accent, var(--interactive-accent)) 15%, transparent),
+		color-mix(in srgb, var(--tn-interactive-accent, var(--interactive-accent)) 15%, transparent)
+	);
+}
+
+.pivot-cell__compact-label {
+	font-size: var(--tn-font-size-xs, 0.75em);
+	color: var(--tn-text-faint, var(--text-faint));
+	padding: 2px 6px 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* The values in a compacted cell's label. Compaction hides the index those
+   cells no longer line up with, so these are what stand in for it — they
+   carry the emphasis while the property names around them stay faint. */
+.pivot-cell__compact-value {
+	font-weight: var(--tn-font-weight-semibold, 600);
+	color: var(--text-accent);
+}
+
+.pivot-cell__compact-value--none {
+	font-weight: var(--tn-font-weight-normal, 400);
+	font-style: italic;
+	color: inherit;
+}
+
+.pivot-card--dragging {
+	opacity: 0.4;
+}
+
+/* A card's checklist progress bar opens the checklist popup (checklist.ts). */
+.pivot-checklist-opener {
+	cursor: pointer;
+	border-radius: var(--tn-radius-sm, 4px);
+	padding: 1px 4px;
+	margin: -1px -4px;
+}
+
+.pivot-checklist-opener:hover {
+	background: var(--background-modifier-hover);
+}
+
+/* The checklist popup: a bar that stays put over a body that scrolls, so a
+   long list scrolls under its progress rather than taking it along. */
+.pivot-checklist-modal {
+	overflow: hidden;
+}
+
+/* On a phone, Obsidian's own modal sizing (the full width) applies. */
+body:not(.is-phone) .pivot-checklist-modal {
+	width: min(640px, 92vw);
+}
+
+.pivot-checklist-modal .modal-content {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+/* Wraps on a phone: the buttons drop under the progress bar. */
+.pivot-checklist__bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+	padding-bottom: 10px;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.pivot-checklist__progress {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex: 1 1 140px;
+	min-width: 0;
+}
+
+.pivot-checklist__actions {
+	display: flex;
+	gap: 6px;
+	margin-inline-start: auto;
+}
+
+.pivot-checklist__status:empty {
+	display: none;
+}
+
+.pivot-checklist__status {
+	padding-top: 8px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+/* Undo reads as a link inside the status line, not another button. */
+.pivot-checklist__status .pivot-checklist__undo {
+	padding: 0;
+	height: auto;
+	background: none;
+	box-shadow: none;
+	color: var(--text-accent);
+	font-size: inherit;
+	cursor: pointer;
+}
+
+.pivot-checklist__status .pivot-checklist__undo:hover {
+	text-decoration: underline;
+}
+
+.pivot-checklist__progress-track {
+	flex: 1;
+	max-width: 240px;
+	height: 6px;
+	border-radius: 999px;
+	background: var(--background-modifier-border);
+	overflow: hidden;
+}
+
+.pivot-checklist__progress-fill {
+	height: 100%;
+	border-radius: inherit;
+	background: var(--interactive-accent);
+	transition: width 0.15s ease;
+}
+
+.pivot-checklist__count {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	font-variant-numeric: tabular-nums;
+}
+
+.pivot-checklist__notice:empty {
+	display: none;
+}
+
+.pivot-checklist__notice {
+	padding-top: 8px;
+	color: var(--text-warning);
+	font-size: var(--font-ui-small);
+}
+
+.pivot-checklist__body {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	padding-top: 8px;
+}
+
+.pivot-checklist__body .task-list-item-checkbox {
+	cursor: pointer;
+}
+
+/* Move mode (touch): the card picked up, and the status line in the top bar. */
+.pivot-card--selected {
+	outline: 2px solid var(--tn-interactive-accent, var(--interactive-accent));
+	outline-offset: 1px;
+	border-radius: var(--tn-radius-sm, 4px);
+}
+
+.pivot-move-status {
+	align-self: center;
+	font-size: var(--tn-font-size-sm, 0.85em);
+	color: var(--text-accent);
+}
+
+/* A cell whose cards haven't been built yet (phones build them as the cell
+   nears the screen). */
+.pivot-cell__pending {
+	border-radius: var(--tn-radius-sm, 4px);
+	background: var(--background-modifier-hover);
+}
+
+/* "List" layout: nested sections instead of a grid. Section headers freeze
+   at offsets pivotGrid.ts sets, nested under the ones they sit in. */
+.pivot-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.pivot-list__section--nested {
+	margin-left: 12px;
+}
+
+.pivot-list__header {
+	position: sticky;
+	top: 0;
+	padding: 6px 8px;
+	border-radius: var(--tn-radius-sm, 4px);
+	background: var(--tn-bg-secondary, var(--background-secondary));
+	font-weight: var(--tn-font-weight-semibold, 600);
+	cursor: pointer;
+}
+
+/* Groups are cells, but a list doesn't need a grid cell's minimum height or
+   its scroll cap. */
+.pivot-list .pivot-list__group {
+	min-height: 0;
+	max-height: none;
+	margin: 4px 0 8px;
+	border-radius: var(--tn-radius-sm, 4px);
+}
+
+/* Phones — a class pivotGrid.ts sets from Obsidian's own phone detection. */
+.pivot-board--phone {
+	/* A sideways swipe settles on a whole column, not halfway into one. */
+	scroll-snap-type: x proximity;
+}
+
+.pivot-board--phone .pivot-cell {
+	scroll-snap-align: start;
+	/* ...lined up just right of the frozen row index. */
+	scroll-margin-left: var(--pivot-sidebar-width, 0px);
+}
+
+/* Finger-sized controls. */
+.pivot-board--phone .pivot-quickfilter,
+.pivot-board--phone .pivot-bar-button,
+.pivot-board--phone .pivot-level-toggle,
+.pivot-board--phone .pivot-hidden-chip {
+	min-height: 36px;
+	padding: 6px 12px;
+}
+
+/* TaskNotes' row-label minimum height (which the corner carries) would make
+   the frozen header rows as tall as a row of cards. */
+.pivot-board--phone .pivot-grid__corner {
+	min-height: 0;
+}
+
+/* The phone row index is one narrow strip, so a column fits beside it. A
+   value on the innermost level reads sideways, top to bottom, down its own
+   row: rows are as tall as their cards, so that's where the room is. Where a
+   row is shorter than its value the value ends in an ellipsis; long-press
+   shows it in full. The label rides a track taken out of the flow, so a long
+   value never makes its row taller, and freezes at the top of that track
+   while the row's cards scroll past. Reordering by drag doesn't work by
+   touch, so the drag handle goes. (Selectors outrank TaskNotes' mobile label
+   rules.) */
+.pivot-board--phone .pivot-grid__row-band .pivot-node__drag-handle {
+	display: none;
+}
+
+.pivot-board--phone .pivot-grid__row-band .pivot-grid__row-header.kanban-view__swimlane-label {
+	position: relative;
+	min-height: 0;
+	padding: 0;
+	overflow: clip;
+}
+
+.pivot-board--phone .pivot-row-label__track {
+	position: absolute;
+	inset: 0;
+}
+
+.pivot-board--phone .pivot-row-label__track > .pivot-node__header {
+	position: sticky;
+	width: 100%;
+	max-height: 100%;
+	writing-mode: vertical-rl;
+	align-items: center;
+	gap: 3px;
+	padding: 4px 0;
+	overflow: hidden;
+	font-size: 10px;
+	line-height: 1.2;
+}
+
+.pivot-board--phone .pivot-grid__row-band .kanban-view__swimlane-label .pivot-node__main {
+	gap: 3px;
+	min-width: 0;
+	min-height: 0;
+}
+
+.pivot-board--phone .pivot-grid__row-band .kanban-view__swimlane-label .pivot-node__title {
+	display: block;
+	min-height: 0;
+	font-size: inherit;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* The arrow stays upright at the head of the label. The count goes: the
+   cards are right beside it, and the value needs every bit of the row. */
+.pivot-board--phone .pivot-grid__row-band .kanban-view__swimlane-label .pivot-node__toggle {
+	width: auto;
+	padding: 0;
+	text-orientation: upright;
+}
+
+.pivot-board--phone .pivot-grid__row-band .kanban-view__swimlane-label .kanban-view__swimlane-count {
+	display: none;
+}
+
+/* An outer level reads across the empty row that opens its group, running
+   on past the strip over the rest of that row — and, frozen, over the cards
+   scrolling beneath it, so the label carries its own background. */
+.pivot-board--phone .pivot-grid__row-band .pivot-row-group-header {
+	overflow: visible;
+	padding-top: 1px;
+	padding-bottom: 1px;
+	padding-right: 0;
+	font-size: 11px;
+}
+
+.pivot-board--phone .pivot-grid__row-band .pivot-row-group-header > .pivot-node__header {
+	width: max-content;
+	gap: 4px;
+	white-space: nowrap;
+	padding-right: 6px;
+	border-radius: 0 var(--tn-radius-sm, 4px) var(--tn-radius-sm, 4px) 0;
+	background: var(--tn-bg-secondary, var(--background-secondary));
+}
+
+/* "Organize task folders" preview: one row per note, its name and where it
+   goes (or why it stays). Scrolls on its own, so a long plan keeps the
+   buttons in view. */
+.pivot-organize__list {
+	max-height: 50vh;
+	overflow-y: auto;
+	margin-bottom: 12px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s, 4px);
+}
+
+.pivot-organize__row {
+	display: flex;
+	gap: 12px;
+	padding: 4px 8px;
+	font-size: var(--font-ui-small);
+}
+
+.pivot-organize__row + .pivot-organize__row {
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.pivot-organize__name {
+	flex: 0 0 40%;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pivot-organize__path {
+	flex: 1;
+	min-width: 0;
+	color: var(--text-muted);
+	overflow-wrap: anywhere;
+}
+
+/* Settings tab: what's wrong with an exception line, under its description. */
+.pivot-settings__status {
+	color: var(--text-error);
+	white-space: pre-line;
+	margin-top: 4px;
+}
+
+.pivot-settings__status:empty {
+	display: none;
+}
+
+.pivot-settings__textarea {
+	width: 100%;
+	min-width: 260px;
+	font-family: var(--font-monospace);
+}
+
+/* Drag-to-reorder: a bar on the edge the dragged value (or level) will land
+   against — left/right along a row of columns or chips, top/bottom down a
+   column of rows or stacked sections. */
+.pivot-insert--before {
+	box-shadow: inset 3px 0 0 var(--tn-interactive-accent, var(--interactive-accent));
+}
+
+.pivot-insert--after {
+	box-shadow: inset -3px 0 0 var(--tn-interactive-accent, var(--interactive-accent));
+}
+
+.pivot-insert--vertical.pivot-insert--before {
+	box-shadow: inset 0 3px 0 var(--tn-interactive-accent, var(--interactive-accent));
+}
+
+.pivot-insert--vertical.pivot-insert--after {
+	box-shadow: inset 0 -3px 0 var(--tn-interactive-accent, var(--interactive-accent));
+}
+
+/* Formatting toolbar above TaskNotes' task details editor (detailsToolbar.ts):
+   one quiet row of icon buttons, grouped by thin separators. */
+.pivot-details-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px;
+	padding: 2px 0 4px;
+	margin-bottom: 4px;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.pivot-details-toolbar__button {
+	padding: 4px;
+	height: auto;
+	box-shadow: none;
+	background: transparent;
+}
+
+.pivot-details-toolbar__button svg {
+	width: 16px;
+	height: 16px;
+}
+
+.pivot-details-toolbar__separator {
+	width: 1px;
+	align-self: stretch;
+	margin: 3px 4px;
+	background: var(--background-modifier-border);
+}
+
+/* Text size (the A- / A+ buttons in the banner; --pivot-text-scale is set on
+   the board by pivotGrid.ts). Zoom on the text-bearing elements only — cards,
+   header labels, compact-cell labels — not on the grid, so the column widths
+   stay as configured. With Fit columns, smaller text is narrower, so each
+   column fits more before it reaches the Column Width ceiling. */
+.pivot-board .kanban-view__card-wrapper,
+.pivot-board .pivot-node__header,
+.pivot-board .pivot-cell__compact-label {
+	zoom: var(--pivot-text-scale, 1);
+}
+
+.pivot-text-size__button {
+	min-width: 2.4em;
+	padding-left: 6px;
+	padding-right: 6px;
+}
+
+.pivot-text-size__readout {
+	min-width: 3.6em;
+	font-variant-numeric: tabular-nums;
+}
+
+.pivot-text-size__button:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+/* Card icons after the title (moveBadgesIntoTitle in pivotGrid.ts moves them
+   into it): the title is one inline run of text followed by the icons, so
+   they wrap with the last word instead of taking a row of their own — which
+   on a phone TaskNotes gives them, full width and right-aligned, under the
+   title. !important because TaskNotes' phone rules for the same elements
+   are far more specific than anything worth matching. */
+.pivot-board .task-card__title {
+	display: block;
+}
+
+.pivot-board .task-card__title > .task-card__title-text {
+	display: inline;
+}
+
+/* TaskNotes 5.2 lays the title out as a subgrid (text in column 2, icons in
+   column 3) with far more specific selectors, which overrode the two rules
+   above: the icons took a fixed column beside the text and squeezed it to a
+   word or two per line ("Launderin / g"). Pin the inline layout back, with
+   the title between the status icon (column 1) and the priority dot and menu
+   (columns 4 and 5), level with the status icon. */
+body .tasknotes-plugin .pivot-board .kanban-view__card-wrapper > .task-card:not(.task-card--layout-inline) > .task-card__main-row .task-card__title {
+	display: block !important;
+	grid-column: 2 / 5 !important;
+	min-width: 0;
+	padding-top: max(0px, calc((var(--tn-board-control-size, 24px) - var(--pivot-card-text) * 1.4) / 2));
+}
+
+/* Compact cards keep the priority dot on the first line, in column 4, at
+   every card width (narrow 5.2 cards drop it to the left of the details,
+   which after a wrapped title is far below the status icon). */
+body .tasknotes-plugin .pivot-board .kanban-view__card-wrapper > .task-card.task-card--layout-compact > .task-card__main-row .task-card__title {
+	grid-column: 2 / 4 !important;
+	grid-row: 1 !important;
+}
+
+body .tasknotes-plugin .pivot-board .kanban-view__card-wrapper > .task-card.task-card--layout-compact > .task-card__main-row > .task-card__priority-dot {
+	grid-column: 4 !important;
+	grid-row: 1 !important;
+}
+
+body .tasknotes-plugin .pivot-board .kanban-view__card-wrapper > .task-card:not(.task-card--layout-inline) > .task-card__main-row .task-card__title > .task-card__title-text {
+	display: inline !important;
+	margin: 0 !important;
+}
+
+body .tasknotes-plugin .pivot-board .kanban-view__card-wrapper > .task-card:not(.task-card--layout-inline) > .task-card__main-row .task-card__title > .task-card__badges {
+	grid-column: auto !important;
+	grid-row: auto !important;
+	justify-self: auto !important;
+	overflow: visible !important;
+}
+
+/* Card padding as on 5.2's default Kanban cards (kanban-default): compact
+   cards otherwise get half of it, which leaves the status icon nearly touching
+   the priority colour bar on the card's left edge. */
+body .tasknotes-plugin .pivot-board .kanban-view__card-wrapper > .task-card.task-card--layout-compact {
+	padding: var(--tn-space-1, 4px) var(--tn-space-2, 8px);
+	border-radius: var(--tn-radius-lg, 8px);
+}
+
+.pivot-board .task-card__title > .task-card__badges {
+	display: inline-flex !important;
+	flex: none !important;
+	order: 0 !important;
+	margin-left: 6px !important;
+	padding-left: 0 !important;
+	min-height: 0 !important;
+	vertical-align: middle;
+	gap: 4px;
+}
+
+/* Done and delete-note buttons (end of the card's icons): hidden until the card is
+   hovered on desktop, always shown on touch; green / red on hover. */
+.pivot-board .pivot-card-action {
+	display: inline-flex;
+	align-items: center;
+	padding: 0 2px;
+	color: var(--text-faint);
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 120ms ease;
+}
+
+.pivot-board .pivot-card-action svg {
+	width: 14px;
+	height: 14px;
+}
+
+.pivot-board .kanban-view__card-wrapper:hover .pivot-card-action,
+.pivot-board .pivot-card-action:focus-visible,
+body.is-mobile .pivot-board .pivot-card-action {
+	opacity: 1;
+}
+
+.pivot-board .pivot-card-delete:hover {
+	color: var(--text-error);
+	background: none;
+}
+
+.pivot-board .pivot-card-done:hover {
+	color: var(--text-success, var(--color-green));
+	background: none;
+}
+
+/* The icons themselves stay small and level with the text. */
+.pivot-board .task-card__title > .task-card__badges > * {
+	flex: none;
+}
+
+/* Full screen: the board is pinned over the whole window, above Obsidian's
+   sidebars, tabs and status bar but under its dialogs and menus (so the New
+   task dialog still opens on top). It is its own scroller. */
+.pivot-board.pivot-board--fullscreen {
+	position: fixed;
+	inset: 0;
+	z-index: var(--layer-slides, 45);
+	width: auto;
+	height: auto;
+	max-height: none;
+	margin: 0;
+	border-radius: 0;
+	overflow: hidden;
+	background: var(--background-primary);
+	padding-top: env(safe-area-inset-top, 0px);
+	padding-bottom: env(safe-area-inset-bottom, 0px);
+}
