@@ -2,3 +2,5 @@ node_modules/
 /main.js
 *.map
 .copy-files.local
+# committed build, for distribution: npm run dist
+!dist/
