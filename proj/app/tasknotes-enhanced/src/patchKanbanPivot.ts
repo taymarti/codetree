@@ -92,6 +92,7 @@ export function patchKanbanInstanceForPivot(instance: KanbanViewInstance): () =>
 				this.__pivotShowDone = this.config?.get ? this.config.get("showDone") === true : false;
 				this.__pivotHideProjects = this.config?.get ? this.config.get("hideProjects") === true : false;
 				this.__pivotShowOnlyProjects = this.config?.get ? this.config.get("showOnlyProjects") === true : false;
+				this.__pivotHideFuture = this.config?.get ? this.config.get("hideFuture") === true : false;
 				this.__pivotShowProjects = this.config?.get ? this.config.get("showProjects") === true : false;
 				this.__pivotShowTasks = this.config?.get ? this.config.get("showTasks") === true : false;
 				this.__pivotTaskLinkMode = readTaskLinkMode(this.config?.get ? this.config.get(TASK_LINK_KEY) : undefined);

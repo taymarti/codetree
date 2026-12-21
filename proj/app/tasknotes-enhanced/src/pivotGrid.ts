@@ -258,7 +258,9 @@ function applyOptionFilters(instance: KanbanViewInstance, tasks: TaskInfo[]): Ta
 	const showTasks = instance.__pivotShowTasks === true;
 	const linkMode = showTasks ? (instance.__pivotTaskLinkMode ?? "all") : "all";
 	const levelMode = instance.__pivotProjectLevelMode ?? "all";
-	if (!hideArchived && !hideDone && !projectIndex && !onlyProjects && !showProjects && !showTasks) return tasks;
+	const hideFuture = instance.__pivotHideFuture === true;
+	if (!hideArchived && !hideDone && !projectIndex && !onlyProjects && !showProjects && !showTasks && !hideFuture)
+		return tasks;
 	const kindMatches = (task: TaskInfo): boolean => {
 		if (!showProjects && !showTasks) return true;
 		const kind = projectKind(instance, task);
@@ -269,6 +271,7 @@ function applyOptionFilters(instance: KanbanViewInstance, tasks: TaskInfo[]): Ta
 		(task) =>
 			!(hideArchived && isArchived(instance, task)) &&
 			!(hideDone && isDone(instance, task)) &&
+			!(hideFuture && priorityValues(instance, task.path).includes("future")) &&
 			!(projectIndex?.isTaskUsedAsProjectSync?.(task.path) ?? false) &&
 			!(onlyProjects && !isProjectLevel(instance, task)) &&
 			kindMatches(task) &&
@@ -684,6 +687,7 @@ const OPTION_TOGGLES: OptionToggle[] = [
 	},
 	{ key: "showArchived", label: "Show Archived", title: "Show archived tasks", fallback: false },
 	{ key: "showDone", label: "Show Done", title: "Show done tasks", fallback: false },
+	{ key: "hideFuture", label: "Hide Future", title: "Hide cards whose priority is future", fallback: false },
 ];
 
 function readOption(instance: KanbanViewInstance, option: OptionToggle): boolean {

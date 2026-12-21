@@ -211,6 +211,7 @@ export interface KanbanViewInstance {
 	__pivotProjectLevelMode?: "all" | "top" | "intermediate";
 	// Scroll pane position captured just before a full re-render.
 	__pivotSavedScroll?: { left: number; top: number };
+	__pivotHideFuture?: boolean;
 	// True while rows and columns are swapped relative to how they were
 	// configured. Transpose is a toggle, so Reset can swap them back.
 	__pivotTransposed?: boolean;

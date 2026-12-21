@@ -709,6 +709,12 @@ export default class TaskNotesEnhancedPlugin extends Plugin {
 						displayName: "Show done tasks",
 						default: false,
 					},
+					{
+						type: "toggle",
+						key: "hideFuture",
+						displayName: "Hide future cards (priority: future)",
+						default: false,
+					},
 				],
 			});
 
