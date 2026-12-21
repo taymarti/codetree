@@ -213,6 +213,11 @@ export function patchKanbanInstanceForPivot(instance: KanbanViewInstance): () =>
 				// internally, so the browser could paint that flat grid before
 				// we replace it; hide it for the swap to avoid a visible flash.
 				const board = this.boardEl;
+				// The stock render empties the board, taking the pivot's scroll
+				// pane with it; remember where it was so renderPivotGrid can put
+				// it back (otherwise a delete or any full refresh jumps to 0,0).
+				const pane = board?.querySelector<HTMLElement>(":scope > .pivot-scroll");
+				if (pane) this.__pivotSavedScroll = { left: pane.scrollLeft, top: pane.scrollTop };
 				if (board) board.style.visibility = "hidden";
 				await next.apply(this, args);
 

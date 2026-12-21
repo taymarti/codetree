@@ -2311,8 +2311,10 @@ export function renderPivotGrid(
 	// The cells scroll in their own pane under the controls bar (not the whole
 	// board), so keep that pane's scroll position across rebuilds.
 	const oldScroller = container.querySelector<HTMLElement>(":scope > .pivot-scroll");
-	const scrollLeft = oldScroller?.scrollLeft ?? 0;
-	const scrollTop = oldScroller?.scrollTop ?? 0;
+	const saved = instance.__pivotSavedScroll;
+	instance.__pivotSavedScroll = undefined;
+	const scrollLeft = oldScroller?.scrollLeft ?? saved?.left ?? 0;
+	const scrollTop = oldScroller?.scrollTop ?? saved?.top ?? 0;
 
 	container.empty();
 	container.addClass("pivot-board", "kanban-view__board", "kanban-view__board--swimlanes");
@@ -2469,6 +2471,13 @@ export function renderPivotGrid(
 	freezeBands(instance, scroller, bands);
 	scroller.scrollLeft = scrollLeft;
 	scroller.scrollTop = scrollTop;
+	// Again once laid out: the board can still be hidden mid-swap, and lazily
+	// filled cells only reach full size on the next frame.
+	if (scrollLeft || scrollTop)
+		window.requestAnimationFrame(() => {
+			if (scroller.scrollLeft !== scrollLeft) scroller.scrollLeft = scrollLeft;
+			if (scroller.scrollTop !== scrollTop) scroller.scrollTop = scrollTop;
+		});
 }
 
 /** What every stacked section needs from renderPivotGrid, passed down whole. */
