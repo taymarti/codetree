@@ -6,7 +6,8 @@
 	"scripts": {
 		"dev": "node esbuild.config.mjs",
 		"build": "tsc -noEmit --skipLibCheck && node esbuild.config.mjs production",
-		"typecheck": "tsc --noEmit"
+		"typecheck": "tsc --noEmit",
+		"dist": "npm run build && node -e \"const fs=require('fs');fs.mkdirSync('dist',{recursive:true});for(const f of ['main.js','manifest.json','styles.css'])fs.copyFileSync(f,'dist/'+f)\""
 	},
 	"license": "MIT",
 	"devDependencies": {
