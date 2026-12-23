@@ -2403,7 +2403,9 @@ export function renderPivotGrid(
 	// The board is a flex column: the controls bar above, then this pane, the
 	// only thing that scrolls. Frozen header bands and row labels stick to the
 	// pane's edges, so nothing scrolls under them or under the controls bar.
-	const scroller = container.createDiv({ cls: "pivot-scroll" });
+	// Obsidian mobile otherwise takes a sideways swipe here as opening a
+	// sidebar, and the board never gets to scroll.
+	const scroller = container.createDiv({ cls: "pivot-scroll", attr: { "data-ignore-swipe": "true" } });
 	setUpLazyCards(instance, scroller);
 
 	const tasks = excludeSelectedCoordinates(
