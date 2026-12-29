@@ -1,0 +1,15 @@
+[package]
+name = "relq-live"
+version = "0.1.0"
+edition = "2021"
+[lib]
+name = "relq_live"
+crate-type = ["cdylib"]
+[dependencies]
+arrow = { version = "60", default-features = false, features = ["ipc"] }
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py310"] }
+jni-sys = "0.3"
+rustc-hash = "2"
+smallvec = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

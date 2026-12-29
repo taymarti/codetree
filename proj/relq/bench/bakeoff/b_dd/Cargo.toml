@@ -1,0 +1,10 @@
+[package]
+name="b_dd"
+version="0.1.0"
+edition="2021"
+[dependencies]
+differential-dataflow="0.26"
+timely="*"
+[profile.release]
+opt-level=3
+debug=false

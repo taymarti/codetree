@@ -1,0 +1,7 @@
+[workspace]
+exclude = ["bench"]
+members = ["crates/relq-polars", "crates/relq-live"]
+resolver = "2"
+[profile.release]
+opt-level = 3
+debug = false

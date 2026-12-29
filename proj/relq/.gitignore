@@ -1,0 +1,9 @@
+target/
+dist/
+__pycache__/
+*.egg-info/
+.hypothesis/
+.pytest_cache/
+.ruff_cache/
+bench/bakeoff/wl.bin
+bench/bakeoff/bake.jar

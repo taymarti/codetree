@@ -1,0 +1,27 @@
+RES ours     agg   unif load 9982665/s mem  -114MB single us p50      1.2 p99      2.9 max     149.0 batch1k  3787036/s OK
+RES ours     del   unif load  974822/s mem   102MB single us p50      6.6 p99     31.9 max     257.1 batch1k   198744/s OK
+RES ours     asof  unif load 1905235/s mem   206MB single us p50      1.7 p99      5.5 max     169.9 batch1k  1456506/s OK
+RES dbsp     agg   unif load 3427409/s mem  -113MB single us p50    306.4 p99    675.3 max    3062.0 batch1k  1525587/s OK
+RES dbsp     del   unif load 1086436/s mem   -65MB single us p50    196.9 p99    607.1 max    3289.2 batch1k   865796/s OK
+RES dbsp     asof  unif load 2175662/s mem    90MB single us p50    147.1 p99    615.3 max    6431.1 batch1k   394480/s OK
+RES dbsp     roll  unif load  275967/s mem    66MB single us p50    251.9 p99    641.0 max    3108.0 batch1k    41038/s OK
+RES diffflow agg   unif load 10669987/s mem  -122MB single us p50     21.2 p99     50.1 max     343.9 batch1k  5110005/s OK
+RES diffflow del   unif load 1885023/s mem  -104MB single us p50     13.5 p99     43.9 max    1631.9 batch1k   897936/s OK
+RES deephvn  agg   unif load 2654761/s single us p50     93.3 p99    838.3 max   20971.1 batch1k  2106477/s OK
+RES deephvn  asof  unif load 1760344/s single us p50    108.5 p99    934.6 max    5794.2 batch1k   658186/s OK
+RES deephvn  roll  unif load  326800/s single us p50    835.2 p99   4681.4 max   32340.8 batch1k    79874/s OK
+RES ours     agg   skew load 11027367/s mem  -114MB single us p50      1.1 p99      2.1 max     717.3 batch1k  4414862/s OK
+RES ours     del   skew load  953172/s mem   105MB single us p50     16.8 p99    311.1 max     564.1 batch1k    14061/s OK
+RES ours     asof  skew load 2231261/s mem   206MB single us p50      1.1 p99      3.1 max      73.8 batch1k  1617817/s OK
+RES dbsp     agg   skew load 4694839/s mem  -113MB single us p50    247.9 p99    408.0 max    3417.5 batch1k  1851272/s OK
+RES dbsp     del   skew load 1301666/s mem   -68MB single us p50     97.8 p99    420.8 max    3205.8 batch1k   885737/s OK
+RES dbsp     asof  skew load 2383773/s mem    86MB single us p50    153.3 p99    477.1 max    2258.4 batch1k   483312/s OK
+RES dbsp     roll  skew load  205745/s mem    74MB single us p50    192.8 p99    706.7 max   15746.4 batch1k    40681/s OK
+RES diffflow agg   skew load 12164412/s mem  -122MB single us p50     19.4 p99     46.3 max     342.5 batch1k  5253823/s OK
+RES diffflow del   skew load 2976065/s mem  -104MB single us p50     11.2 p99     28.5 max    2931.6 batch1k  1002229/s OK
+RES deephvn  agg   skew load 2285206/s single us p50     92.9 p99    854.1 max   14131.3 batch1k  2738924/s OK
+RES deephvn  asof  skew load 2397833/s single us p50     78.8 p99    787.9 max   33316.7 batch1k   687679/s OK
+RES deephvn  roll  skew load  331276/s single us p50    762.1 p99   4917.1 max   34655.3 batch1k    80835/s OK
+RES diffflow asof  unif load 2890689/s mem     7MB single us p50    114.9 p99    203.2 max    2377.3 batch1k    32507/s OK
+RES diffflow roll  unif load 2608959/s mem     0MB single us p50     66.9 p99    139.5 max    1966.7 batch1k    32926/s OK
+ALLDONE
